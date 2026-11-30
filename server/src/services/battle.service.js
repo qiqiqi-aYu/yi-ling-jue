@@ -47,6 +47,17 @@ function createBattleService(ctx) {
   };
 
   /**
+   * 存活判定：以 match_player.eliminated 标记为第一依据（alivePlayers = eliminated=false），
+   * 再用 hp > 0 兜底。两条都满足才算活着，避免历史脏数据（hp 已归零但 eliminated 未写回）
+   * 被拉进配对，那会让「存活人数」永远降不到 1、回合打不完。
+   * @param {Object} player match_player 行
+   * @returns {boolean} 是否存活
+   */
+  const isAlivePlayer = (player) => Boolean(player)
+    && !Number(player.eliminated)
+    && Number(player.hp) > 0;
+
+  /**
    * 把一方的棋盘实例变成可战斗的最终属性单位。
    * @param {Object[]} unitsIn 棋盘实例（含 row/col）
    * @param {Object} rng 随机流
@@ -83,9 +94,20 @@ function createBattleService(ctx) {
 
         /* ---------- 1. AI 决策（与真人同一套规则） ---------- */
         let players = await dao.getPlayers(matchId, conn);
+        const aliveAtStart = players.filter(isAlivePlayer);
+        console.log(
+          `[battle] match=${matchId} round=${no} 开局存活 ${aliveAtStart.length} 人：`
+          + `[${aliveAtStart.map((player) => player.player_index).join(',')}]`,
+        );
+
         const aiActions = {};
-        for (const player of players) {
-          if (!player.is_ai || player.hp <= 0) continue;
+        // 只剩 1 人（或 0 人）时对局已经结束，不再让任何人做购买/刷新决策
+        const aiCandidates = aliveAtStart.length > 1 ? players : [];
+        if (aiCandidates.length === 0) {
+          console.log(`[battle] match=${matchId} round=${no} 存活 <=1，跳过 AI 决策与本轮战斗，直接结算排名`);
+        }
+        for (const player of aiCandidates) {
+          if (!player.is_ai || !isAlivePlayer(player)) continue;
           const rng = makeRng(match.seed, `ai-${player.player_index}-${no}`);
           const decision = aiService.decide(
             match,
@@ -112,39 +134,102 @@ function createBattleService(ctx) {
         }
         players = await dao.getPlayers(matchId, conn);
 
-        /* ---------- 2. 配对（存活者随机洗牌，两两对战；奇数轮空） ---------- */
+        /*
+         * ---------- 2. 配对 ----------
+         * 只从未淘汰的玩家里选人：
+         *   偶数 → 洗牌后两两随机对战；
+         *   奇数 → 随机抽一人与「自己的阵容快照」镜像对战，剩下的人两两配对；
+         *   1 人 → 配对为空，本轮不打，直接进入结算（对局结束，分配名次）。
+         * 镜像场取代了旧的「奇数人轮空」：轮空者白拿一场胜利、永不掉血，
+         * 残局只剩 3 人时会一直拖到 max_round，表现为回合卡死。
+         */
         const shuffleRng = makeRng(match.seed, `pairing-${no}`);
-        const alive = players.filter((player) => player.hp > 0);
+        const alive = players.filter(isAlivePlayer);
         const order = shuffleRng.shuffle(alive.slice());
         const pairs = [];
-        for (let i = 0; i < order.length; i += 2) {
-          pairs.push([order[i], order[i + 1] || null]);
+
+        if (order.length > 1 && order.length % 2 === 1) {
+          const mirrorIndex = shuffleRng.nextInt(0, order.length - 1);
+          const [mirrorPlayer] = order.splice(mirrorIndex, 1);
+          pairs.push({ a: mirrorPlayer, b: mirrorPlayer, mirror: true });
         }
+        for (let i = 0; i < order.length; i += 2) {
+          if (!order[i] || !order[i + 1]) break; // 防御：奇数残留时不产生半场
+          pairs.push({ a: order[i], b: order[i + 1], mirror: false });
+        }
+
+        // 调试日志：每轮存活人数 + 本轮配对列表（镜像场记作「座位号(镜像)」）
+        const pairText = pairs
+          .map((pair) => (pair.mirror
+            ? `${pair.a.player_index}(镜像)`
+            : `${pair.a.player_index} vs ${pair.b.player_index}`))
+          .join(' | ');
+        console.log(
+          `[battle] match=${matchId} round=${no} 存活 ${alive.length} 人，配对 ${pairs.length} 场：`
+          + `${pairText || '无（存活不足 2 人，对局结束）'}`,
+        );
 
         /* ---------- 3. 逐对模拟战斗 ---------- */
         const pairReports = [];
         const resultBySeat = new Map();
-        for (const [a, b] of pairs) {
-          if (!b) {
-            resultBySeat.set(a.player_index, {
-              result: 'win', damageToA: 0, damageToB: 0, opponents: [],
-            });
-            pairReports.push({ a: a.player_index, b: null, result: 'win', bye: true });
-            continue;
-          }
-
+        for (const { a, b, mirror } of pairs) {
+          // 镜像场：同一个人的阵容快照各 buildTeam 一次，得到两份互相独立的战斗阵容。
+          // 两侧 uid 完全相同，而 combat 要求双方 uid 唯一（战报靠它区分施法者），
+          // 因此给镜像侧（B）加后缀；只改标识，不动任何属性。
           const teamA = buildTeam(a.board);
-          const teamB = buildTeam(b.board);
+          const teamB = mirror ? buildTeam(a.board) : buildTeam(b.board);
+          if (mirror) {
+            teamB.units = teamB.units.map((unit) => ({ ...unit, uid: `${unit.uid}#m` }));
+          }
           // 敌方光环 / 减速互相作用
           const unitsA = applyEnemySlow(applyEnemyAura(teamA.units, teamB.aura), teamB.debuff);
           const unitsB = applyEnemySlow(applyEnemyAura(teamB.units, teamA.aura), teamA.debuff);
-          const battleSeed = makeRng(match.seed, `battle-${no}-${a.player_index}-${b.player_index}`).seed;
+          const battleSeed = makeRng(
+            match.seed,
+            `battle-${no}-${a.player_index}-${mirror ? 'mirror' : b.player_index}`,
+          ).seed;
           const fight = simulateBattle({
             teamA: unitsA,
             teamB: unitsB,
             rng: makeRng(battleSeed, 'fight'),
             config: balance.engine.combatConfig,
           });
+
+          if (mirror) {
+            /*
+             * 镜像场没有「谁赢」的语义，统一按平局结算：
+             * 本人扣一次基础伤害（damageToHuman），血量单调下降保证回合能推进到结束；
+             * damageToB 只为前端「造成伤害」展示对称，不会再扣第二遍血。
+             */
+            const dmg = calcBattleDamage(
+              { result: 'draw', humanSurvivors: [], opponentSurvivors: [] },
+              damageConfig,
+            );
+            resultBySeat.set(a.player_index, {
+              result: 'draw',
+              damageToA: dmg.damageToHuman,
+              damageToB: dmg.damageToOpponent,
+              opponents: [a.player_index],
+              mirror: true,
+            });
+            pairReports.push({
+              a: a.player_index,
+              b: a.player_index,
+              mirror: true,
+              result: 'draw',
+              seed: battleSeed,
+              durationSeconds: fight.durationSeconds,
+              survivors: fight.survivors,
+              // 镜像侧 uid 去掉 #m 后缀再入战报：两侧本来就是同一批棋子，
+              // 前端按 uid 聚合输出时才会把镜像侧的伤害也统计到对应英雄身上
+              timeline: fight.timeline.map((frame) => (String(frame.actor || '').endsWith('#m')
+                ? { ...frame, actor: String(frame.actor).slice(0, -2) }
+                : frame)),
+              activeTraitsA: teamA.activeTraits,
+              activeTraitsB: teamB.activeTraits,
+            });
+            continue;
+          }
 
           // combat 用 'lose'，damage 引擎用 'loss'
           const resultForA = fight.result === 'lose' ? 'loss' : fight.result;
@@ -248,8 +333,15 @@ function createBattleService(ctx) {
         }
 
         const elimination = settleEliminations(updated, no);
-        const aliveCount = elimination.players.filter((player) => player.isAlive).length;
+        const aliveSeats = elimination.players
+          .filter((player) => player.isAlive)
+          .map((player) => player.player_index);
+        const aliveCount = aliveSeats.length;
         const matchOver = aliveCount <= 1 || no >= maxRound;
+        console.log(
+          `[battle] match=${matchId} round=${no} 结算完成：存活 ${aliveCount} 人 [${aliveSeats.join(',')}]，`
+          + `matchOver=${matchOver}`,
+        );
         let ranked = null;
         if (matchOver) {
           ranked = assignRanks(elimination.players.map((player) => ({ ...player, hp: player.hp })));
@@ -275,13 +367,17 @@ function createBattleService(ctx) {
         }
 
         const humanSeat = players.find((player) => !player.is_ai);
+        // 真人已淘汰或本轮轮空（存活不足 2 人）时不在任何配对里：
+        // 此时返回空战报，绝不复用别人的战报，否则会出现「战报里打的是别人的对局」。
         const humanPair = pairReports.find(
           (report) => report.a === humanSeat.player_index || report.b === humanSeat.player_index,
-        ) || pairReports[0] || {};
+        ) || {};
+        const humanPaired = humanPair.a !== undefined;
 
         // 配对由洗牌产生，真人可能落在 a 侧也可能落在 b 侧。
         // pairReports 里的 result / survivors / activeTraits 都是 a 侧视角，
         // 这里统一折算成玩家视角，避免战报出现「对手是自己」「胜负反转」。
+        const isMirror = Boolean(humanPair.mirror);
         const humanIsA = humanPair.a === humanSeat.player_index;
         const opponentSeat = humanIsA ? humanPair.b : humanPair.a;
         // combat 返回 'lose'，对外统一用 'loss'，与 settlement.result 口径一致。
@@ -296,10 +392,15 @@ function createBattleService(ctx) {
           roundNo: no,
           battle: {
             mySide: humanIsA ? 'A' : 'B',
-            opponent: opponentSeat !== undefined && opponentSeat !== null
-              ? { playerIndex: opponentSeat }
-              : null,
-            result: humanIsA ? normalizeResult(humanPair.result) : flipResult(humanPair.result),
+            // 镜像场对手就是自己：不返回 playerIndex（否则前端会显示「对手是自己」），
+            // 改用 mirror 标记，由前端决定怎么呈现
+            opponent: isMirror || opponentSeat === undefined || opponentSeat === null
+              ? null
+              : { playerIndex: opponentSeat },
+            mirror: isMirror,
+            result: humanPaired
+              ? (humanIsA ? normalizeResult(humanPair.result) : flipResult(humanPair.result))
+              : 'draw',
             seed: humanPair.seed || null,
             durationSeconds: humanPair.durationSeconds || 0,
             survivors: humanPair.survivors || { A: 0, B: 0 },
@@ -308,7 +409,9 @@ function createBattleService(ctx) {
           pairs: pairReports,
           settlement: settlements.find((item) => item.playerIndex === humanSeat.player_index) || settlements[0],
           playerResults: settlements,
-          activeTraits: (humanIsA ? humanPair.activeTraitsA : humanPair.activeTraitsB) || [],
+          activeTraits: humanPaired
+            ? ((humanIsA ? humanPair.activeTraitsA : humanPair.activeTraitsB) || [])
+            : [],
           aiActions,
         };
 
