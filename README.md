@@ -13,8 +13,8 @@
 |---|---|
 | 项目名称 | 弈灵诀 |
 | 项目定位 | 单机自走棋，1 真人 + 7 AI |
-| 玩家端 | UniApp 微信小程序（Vue 3，待开发） |
-| 管理端 | Vue 3 Web 后台（待开发） |
+| 玩家端 | UniApp 微信小程序（Vue 3） |
+| 管理端 | Vue 3 + Vite Web 后台（数值配置页） |
 | 后端 | Node.js 18+ / Express 4 / CommonJS |
 | 数据库 | MySQL 8.0，库名 `yi_ling_jue`，15 张表 |
 | 测试 | Jest + Supertest，包含真实数据库全链路集成测试 |
@@ -44,7 +44,7 @@
 | services | 已完成 | match、economy、shop、hero、board、trait、battle、ai、snapshot、catalog、auth |
 | dao / middleware | 已完成 | SQL 封装、事务、JWT、幂等、统一错误处理 |
 | P0 接口 | 已完成 | 26 个 P0 接口及额外只读接口，完整对局流程已联调 |
-| 单元测试与集成测试 | 已完成 | 13 套件 / 232 用例 |
+| 单元测试与集成测试 | 已完成 | 14 套件 / 240 用例 |
 | 小程序对局页 | 未开始 | 需按 `plan.md` 逐轮确认后开发 |
 | Web 后台配置页 | 未开始 | H 组后台管理接口尚未全部实现 |
 | 简版战斗动画 | 未开始 | 只回放服务端时间轴，不参与结算 |
@@ -204,11 +204,39 @@ VITE_API_BASE_URL=http://192.168.1.100:3001/api/v1
 
 当前无账号体系，小程序端调用 `POST /api/v1/auth/miniapp/login` 传 `code` 即可换 JWT（开发态任意字符串），token 存在本地 Storage，后续请求自动带 `Authorization`。
 
+### 4.6 运行管理后台（数值配置）
+
+```bash
+cd admin-web
+npm install
+cp .env.example .env.local      # 默认 http://localhost:3001/api/v1
+npm run dev                     # http://localhost:5174
+```
+
+用 `admin_user` 里的账号登录（seed 为 `admin` / `admin123`）。页面分两块：
+
+- **标量参数**：按 group 展示 `game_config`，只读项（JSON 配置）灰显；勾选改动后点「保存标量配置」。
+- **商店出卡概率矩阵**：9 级 × 5 费可编辑，合计列实时显示；每级必须严格等于 `1.0000` 才能保存。
+- 右上角「刷新缓存」调用 `POST /admin/config/refresh`，改完数值不重启后端即可生效。
+
+若改了后台端口（默认 5174），需把该 Origin 加进后端的 `CORS_ORIGINS`。生产构建用 `npm run build`，产物在 `admin-web/dist/`。
+
 ---
 
 ## 5. 测试与自检
 
-在 `server/` 目录执行：
+**Node 版本**：仓库根目录的 `.nvmrc` 锁定为 **22**（三个子工程均要求 Node ≥ 18），建议先执行 `nvm use`。
+
+**一条命令跑完全部检查**（在仓库根目录执行，推荐）：
+
+```bash
+npm run check          # 全部检查（含真实 MySQL 集成测试与配置自检）
+npm run check:offline  # 不依赖 MySQL 的部分：纯单测 + 契约 + 两端构建
+```
+
+`npm run check` 依次执行：server 全量测试 + 配置自检、小程序契约测试 + mp-weixin 构建、admin-web 纯逻辑测试 + 构建。`npm run check:offline` 只跑不需要数据库的检查（server 10 套件 / 212 用例），适合无数据库环境快速验证。任何交付前都应至少跑通对应的一条。
+
+在 `server/` 目录执行单项检查：
 
 ```bash
 npm test                 # 单元测试 + 真实库集成测试
@@ -226,7 +254,7 @@ npm run test:watch
 
 当前基线：
 
-- `npm test`：**13 suites / 232 tests 全部通过**。
+- `npm test`：**14 suites / 240 tests 全部通过**。
 - 集成测试覆盖完整对局链路，要求数据库已按脚本初始化。
 - 配置自检验证概率和、配置引用、卡池均分、档位可达性，并运行抽卡、羁绊、属性、战斗、经济、积分冒烟。
 

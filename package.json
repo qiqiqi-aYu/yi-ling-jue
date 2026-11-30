@@ -1,0 +1,13 @@
+{
+  "name": "yi-ling-jue",
+  "version": "1.0.0",
+  "private": true,
+  "description": "弈灵诀 · 一键自检入口（代码与依赖在各子工程内）",
+  "scripts": {
+    "check:server": "npm --prefix server run test -- --silent && npm --prefix server run config:check",
+    "check:miniapp": "npm --prefix miniapp run test:contract && npm --prefix miniapp run build:mp-weixin",
+    "check:admin": "npm --prefix admin-web run test && npm --prefix admin-web run build",
+    "check": "npm run check:server && npm run check:miniapp && npm run check:admin",
+    "check:offline": "npm --prefix server run test:unit -- --silent && npm --prefix miniapp run test:contract && npm --prefix admin-web run test && npm --prefix miniapp run build:mp-weixin && npm --prefix admin-web run build"
+  }
+}

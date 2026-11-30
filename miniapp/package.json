@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "弈灵诀 · UniApp Vue3 小程序玩家端（接口封装与状态管理）",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "dev:mp-weixin": "uni -p mp-weixin",
     "build:mp-weixin": "uni build -p mp-weixin",
