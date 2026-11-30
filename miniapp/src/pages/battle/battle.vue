@@ -1623,16 +1623,20 @@ $text-sub: #8296b6;
 }
 
 .shop-slot :deep(.name) {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.2;
   color: #f2f6ff;
+  /* 四字英雄名 + 费用同排时不允许折行，窄屏下宁可省略也不挤压卡片 */
+  white-space: nowrap;
 }
 
 .shop-slot :deep(.cost) {
-  font-size: 10px;
+  flex-shrink: 0;
+  font-size: 9px;
   line-height: 1.2;
   color: $gold-light;
+  white-space: nowrap;
 }
 
 /*
