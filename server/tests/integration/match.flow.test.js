@@ -44,6 +44,27 @@ describe('P0 完整对局流程', () => {
     expect(token).toBeTruthy();
   });
 
+  test('H5 调试：OPTIONS 预检返回允许的 CORS 头', async () => {
+    const res = await request(app)
+      .options('/api/v1/auth/miniapp/login')
+      .set('Origin', 'http://localhost:5173')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type');
+    expect(res.status).toBe(204);
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(res.headers['access-control-allow-headers']).toContain('Authorization');
+    expect(res.headers['access-control-allow-methods']).toContain('POST');
+  });
+
+  test('H5 调试：跨域登录响应带 CORS 头', async () => {
+    const res = await request(app)
+      .post('/api/v1/auth/miniapp/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ code: 'cors-test-code' });
+    expect(res.body.code).toBe(0);
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+  });
+
   test('只读配置接口返回 24 英雄与 2/3/4 档位', async () => {
     const heroes = await request(app).get('/api/v1/heroes').set(header(token));
     expect(heroes.body.code).toBe(0);

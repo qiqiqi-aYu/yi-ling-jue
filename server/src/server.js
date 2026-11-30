@@ -5,7 +5,7 @@ require('dotenv').config();
 const { createApp } = require('./app');
 const { closePool } = require('./config/db');
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 3001;
 
 async function main() {
   const app = await createApp();

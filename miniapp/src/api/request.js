@@ -8,7 +8,7 @@ import { createRequestId } from '../utils/id.js';
  * 前端禁止在此处或任何页面中实现游戏数值计算，所有结果均来自后端 P0 接口。
  */
 
-const DEFAULT_BASE_URL = 'http://localhost:3000/api/v1';
+const DEFAULT_BASE_URL = 'http://localhost:3001/api/v1';
 const TOKEN_STORAGE_KEY = 'yilingjue_token_v1';
 const REQUEST_TIMEOUT = 15000;
 

@@ -20,7 +20,7 @@
 | 测试 | Jest + Supertest，包含真实数据库全链路集成测试 |
 | 游戏规模 | 24 英雄、12 羁绊、33 个羁绊档位、188 张共享卡池 |
 | 接口前缀 | `/api/v1` |
-| 默认端口 | `3000` |
+| 默认端口 | `3001` |
 | 总控文档 | [`plan.md`](./plan.md) |
 
 核心工程原则：
@@ -44,7 +44,7 @@
 | services | 已完成 | match、economy、shop、hero、board、trait、battle、ai、snapshot、catalog、auth |
 | dao / middleware | 已完成 | SQL 封装、事务、JWT、幂等、统一错误处理 |
 | P0 接口 | 已完成 | 26 个 P0 接口及额外只读接口，完整对局流程已联调 |
-| 单元测试与集成测试 | 已完成 | 10 套件 / 203 用例 |
+| 单元测试与集成测试 | 已完成 | 13 套件 / 232 用例 |
 | 小程序对局页 | 未开始 | 需按 `plan.md` 逐轮确认后开发 |
 | Web 后台配置页 | 未开始 | H 组后台管理接口尚未全部实现 |
 | 简版战斗动画 | 未开始 | 只回放服务端时间轴，不参与结算 |
@@ -145,14 +145,14 @@ npm run dev
 健康检查（注意在根路径，不带 `/api/v1`）：
 
 ```bash
-curl http://localhost:3000/health
+curl http://localhost:3001/health
 # {"status":"ok","uptime":3.15}
 ```
 
 启动成功后可用一条命令确认接口真的可用：
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/auth/miniapp/login \
+curl -X POST http://localhost:3001/api/v1/auth/miniapp/login \
   -H "Content-Type: application/json" -d '{"code":"dev-openid-001"}'
 # 返回 data.token 即为可用 JWT
 ```
@@ -184,21 +184,21 @@ npm run dev:mp-weixin
 npm run dev:h5
 ```
 
-浏览器打开 `http://localhost:5173`。H5 下请求同源问题由浏览器处理，接口仍指向 `http://localhost:3000/api/v1`。
+浏览器打开 `http://localhost:5173`。H5 走浏览器 XMLHttpRequest，接口指向 `http://localhost:3001/api/v1`，后端默认放行来自 `localhost:5173` / `127.0.0.1:5173` 的跨域请求（可用 `CORS_ORIGINS` 覆盖）；若改了 Vite 端口，需同步调整该白名单。
 
 **接口地址配置**
 
-默认地址在 `miniapp/src/api/request.js`（`http://localhost:3000/api/v1`），可用环境变量覆盖：
+默认地址在 `miniapp/src/api/request.js`（`http://localhost:3001/api/v1`），可用环境变量覆盖：
 
 ```bash
 cd miniapp
 cp .env.example .env.local
 # 编辑 .env.local
-VITE_API_BASE_URL=http://192.168.1.100:3000/api/v1
+VITE_API_BASE_URL=http://192.168.1.100:3001/api/v1
 ```
 
 - 微信开发者工具模拟器可用 `localhost`；
-- **真机预览必须改成电脑的局域网 IP**（手机访问不到 `localhost`），且电脑防火墙需放行 3000 端口。
+- **真机预览必须改成电脑的局域网 IP**（手机访问不到 `localhost`），且电脑防火墙需放行 3001 端口。
 
 **登录说明**
 
@@ -226,7 +226,7 @@ npm run test:watch
 
 当前基线：
 
-- `npm test`：**10 suites / 203 tests 全部通过**。
+- `npm test`：**13 suites / 232 tests 全部通过**。
 - 集成测试覆盖完整对局链路，要求数据库已按脚本初始化。
 - 配置自检验证概率和、配置引用、卡池均分、档位可达性，并运行抽卡、羁绊、属性、战斗、经济、积分冒烟。
 
