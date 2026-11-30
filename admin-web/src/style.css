@@ -1,0 +1,168 @@
+* { box-sizing: border-box; }
+
+:root {
+  color-scheme: dark;
+  font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --bg: #0b1120;
+  --panel: #131c2e;
+  --panel-2: #18243a;
+  --line: rgba(140, 190, 255, 0.16);
+  --text: #e8f0ff;
+  --muted: #8fa4c4;
+  --accent: #7fb6ff;
+  --gold: #e2b45c;
+  --danger: #ff7b7b;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(70, 110, 190, 0.18), transparent 60%),
+    var(--bg);
+}
+
+button, input { font: inherit; }
+
+.admin-shell { min-height: 100vh; }
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 32px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(10, 16, 30, 0.85);
+  backdrop-filter: blur(8px);
+}
+
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1a2338;
+  background: linear-gradient(135deg, var(--gold), #f7dca3);
+}
+.brand h1 { margin: 0; font-size: 19px; letter-spacing: 0.5px; }
+.brand p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+.topbar-actions { display: flex; align-items: center; gap: 10px; }
+.endpoint { font-size: 12px; color: var(--muted); }
+
+.btn {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  color: var(--text);
+  background: var(--panel-2);
+  transition: filter 0.15s ease, border-color 0.15s ease;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.15); border-color: var(--accent); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.primary {
+  border-color: rgba(255, 220, 150, 0.6);
+  color: #2a1f0c;
+  font-weight: 600;
+  background: linear-gradient(180deg, #e7bd68, #bd8c31);
+}
+.btn.ghost { background: rgba(80, 130, 210, 0.14); }
+
+.login-card {
+  width: 380px;
+  margin: 80px auto;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+.login-card h2 { margin: 0 0 20px; font-size: 18px; }
+.login-card label { display: block; margin-bottom: 14px; font-size: 13px; color: var(--muted); }
+.login-card input { display: block; width: 100%; margin-top: 6px; }
+.login-card .btn { width: 100%; margin-top: 8px; }
+
+.content { max-width: 1180px; margin: 0 auto; padding: 24px 32px 60px; }
+.panel {
+  margin-bottom: 24px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-head h2 { margin: 0; font-size: 17px; }
+.panel-head p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+
+.group { margin-top: 18px; }
+.group h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--accent);
+  letter-spacing: 0.6px;
+}
+.param-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.param {
+  display: grid;
+  grid-template-columns: 1fr 96px;
+  gap: 4px 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.param-name { font-size: 12px; color: #cfe0ff; word-break: break-all; }
+.param-remark { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+
+input {
+  padding: 6px 8px;
+  border: 1px solid rgba(150, 190, 255, 0.24);
+  border-radius: 6px;
+  color: var(--text);
+  background: rgba(5, 10, 20, 0.65);
+  outline: none;
+}
+input:focus { border-color: var(--accent); }
+input.readonly { color: var(--muted); background: rgba(255, 255, 255, 0.04); }
+
+.table-wrap { overflow-x: auto; }
+.odds-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.odds-table th, .odds-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  text-align: center;
+}
+.odds-table th { color: var(--muted); font-weight: 500; }
+.odds-table td input { width: 82px; text-align: right; }
+.odds-table td.ok { color: #7ee2a8; font-weight: 600; }
+.odds-table td.bad { color: var(--danger); font-weight: 600; }
+
+.notice {
+  margin: 10px 0;
+  padding: 9px 12px;
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  font-size: 13px;
+  color: #cfe0ff;
+  background: rgba(80, 130, 210, 0.12);
+}
+.error { color: var(--danger); font-size: 13px; }
+.hint { margin-top: 10px; font-size: 12px; color: var(--muted); }

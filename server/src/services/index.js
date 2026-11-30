@@ -23,6 +23,7 @@ const { createSnapshotService } = require('./snapshot.service');
 const { createMatchService } = require('./match.service');
 const { createCatalogService } = require('./catalog.service');
 const { createAuthService } = require('./auth.service');
+const { createAdminService } = require('./admin.service');
 
 /** 从对局种子 + 用途派生互不干扰的随机流 */
 const makeRng = (seed, label) => createRng(seed).fork(label);
@@ -65,6 +66,7 @@ async function createServices(overrides = {}) {
   });
   const catalogService = createCatalogService(ctx);
   const authService = createAuthService({ ...ctx, dao: activeDao });
+  const adminService = createAdminService({ ...ctx, dao: activeDao });
 
   return {
     dao: activeDao,
@@ -80,6 +82,7 @@ async function createServices(overrides = {}) {
     matchService,
     catalogService,
     authService,
+    adminService,
   };
 }
 

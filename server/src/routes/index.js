@@ -13,6 +13,7 @@ const { createAuthController } = require('../controllers/auth.controller');
 const { createCatalogController } = require('../controllers/catalog.controller');
 const { createMatchController } = require('../controllers/match.controller');
 const { createBattleController } = require('../controllers/battle.controller');
+const { createAdminController } = require('../controllers/admin.controller');
 
 /**
  * @param {Object} services 服务集合
@@ -24,8 +25,10 @@ function createRoutes(services) {
   const catalog = createCatalogController(services);
   const match = createMatchController(services);
   const battle = createBattleController(services);
+  const admin = createAdminController(services);
 
   const player = [requireAuth, requireRole('player')];
+  const adminGuard = [requireAuth, requireRole('admin')];
   const logged = [requireAuth];
 
   /**
@@ -89,6 +92,13 @@ function createRoutes(services) {
   router.get('/matches/:id/snapshots', ...player, match.snapshots);
   router.get('/matches/:id/snapshots/latest', ...player, match.latestSnapshot);
   router.post('/matches/:id/snapshots/:sid/restore', ...player, ...write('snapshot.restore', match.restore));
+
+  /* ---------------- H 后台管理：数值配置（第一批） ---------------- */
+  router.get('/admin/config/balance', ...adminGuard, admin.configBalance);
+  router.put('/admin/config/balance', ...adminGuard, ...write('admin.config.update', admin.updateBalance));
+  router.get('/admin/config/shop-odds', ...adminGuard, admin.configOdds);
+  router.put('/admin/config/shop-odds', ...adminGuard, ...write('admin.odds.update', admin.updateOdds));
+  router.post('/admin/config/refresh', ...adminGuard, ...write('admin.config.refresh', admin.refreshConfig));
 
   return router;
 }
