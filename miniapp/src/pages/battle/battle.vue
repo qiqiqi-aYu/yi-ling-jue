@@ -35,7 +35,7 @@
         <view class="panel panel-status">
           <view class="panel-head">
             <text class="panel-title">对局状态</text>
-            <text class="panel-meta">回合 {{ store.round }} · 版本 {{ store.version }}</text>
+            <text class="panel-meta">回合 {{ store.round }}</text>
           </view>
           <view class="panel-body panel-body-flat">
             <player-status
@@ -55,7 +55,6 @@
         <view class="panel panel-synergy">
           <view class="panel-head">
             <text class="panel-title">羁绊</text>
-            <text class="panel-meta">后端聚合</text>
           </view>
           <view class="panel-body">
             <synergy-panel :traits="store.traits" @select="handleTraitSelect" />
@@ -135,9 +134,6 @@
         -->
         <view class="board-stage unified">
           <view class="board-frame">
-            <text class="zone-tag zone-tag-enemy">对手区域</text>
-            <text class="zone-tag zone-tag-mine">我方区域</text>
-
             <view class="board-grid-8">
               <view
                 v-for="row in BOARD_ROWS_UI"
@@ -197,9 +193,8 @@
           </view>
         </view>
 
-        <!-- 备战席：仍在棋盘下方，点击选中后放到下方 4 行 -->
+        <!-- 备战席：仍在棋盘下方，点卡片选中后放下方 4 行；出售按钮就在卡片里 -->
         <view class="bench-bar">
-          <text class="bench-bar-title">备战席</text>
           <view class="bench-bar-list">
             <view
               v-for="unit in store.bench"
@@ -210,9 +205,16 @@
             >
               <text class="bench-chip-name">{{ unit.name }}</text>
               <text class="bench-chip-star">★{{ unit.star }}</text>
+              <text class="bench-chip-sell" @click.stop="handleSellHero(unit)">出售</text>
             </view>
-            <view v-if="store.bench.length === 0" class="bench-bar-empty">
-              <text>备战席为空</text>
+            <!--
+              空态占位：结构与真实卡片完全一致但不可见，
+              这样备战席为空时行高、行宽都不变，棋盘不会因为买/卖棋子而上下抖动。
+            -->
+            <view v-if="store.bench.length === 0" class="bench-chip bench-chip-ghost">
+              <text class="bench-chip-name">空</text>
+              <text class="bench-chip-star">★1</text>
+              <text class="bench-chip-sell">出售</text>
             </view>
           </view>
         </view>
@@ -698,6 +700,10 @@ async function handleRemoveHero(unit) {
 async function handleSellHero(unit) {
   try {
     await store.sellHero(unit.uid);
+    // 卖掉的如果正是当前选中项，清掉选中态，避免标题行继续显示已不存在的棋子
+    if (selectedUnit.value && String(selectedUnit.value.uid) === String(unit.uid)) {
+      selectedUnit.value = null;
+    }
     console.log('[battle] hero sold:', unit.uid);
   } catch (err) {
     console.log('[battle] sell failed:', store.error);
@@ -1634,39 +1640,14 @@ $text-sub: #8296b6;
   flex: 1;
   min-height: 0;
   width: 100%;
-  /* 上下各留 14px 放「对手区域 / 我方区域」标签，避免标签压住棋子 */
-  padding: 14px 0.4vw;
+  /* 标签已移除，上下只留一点内边距，把空间还给格子 */
+  padding: 4px 0.4vw;
   box-sizing: border-box;
   border-radius: 12px;
   background: rgba(11, 18, 30, 0.56);
   border: 1px solid rgba(120, 160, 220, 0.16);
   box-shadow: inset 0 0 26px rgba(40, 90, 160, 0.10);
   overflow: hidden;
-}
-
-/* 区域标签：贴在棋盘角上，不占格子 */
-.zone-tag {
-  position: absolute;
-  z-index: 3;
-  padding: 0 6px;
-  font-size: 9px;
-  line-height: 1.6;
-  border-radius: 4px;
-  pointer-events: none;
-}
-.zone-tag-enemy {
-  top: 1px;
-  left: 8px;
-  color: #a9b6cc;
-  background: rgba(8, 14, 26, 0.72);
-  border: 1px solid rgba(190, 130, 145, 0.35);
-}
-.zone-tag-mine {
-  bottom: 1px;
-  right: 8px;
-  color: #ffd27a;
-  background: rgba(40, 30, 10, 0.55);
-  border: 1px solid rgba(217, 169, 74, 0.35);
 }
 
 .board-grid-8 {
@@ -1837,17 +1818,13 @@ $text-sub: #8296b6;
   border-top: 1px solid rgba(140, 185, 245, 0.14);
 }
 
-.bench-bar-title {
-  display: block;
-  margin-bottom: 0.3vh;
-  font-size: 11px;
-  color: #8ea3c4;
-}
-
 .bench-bar-list {
   display: flex;
   flex-direction: row;
+  align-items: stretch;
   flex-wrap: nowrap;
+  /* 与卡片同一最小高度：备战席为空时也占住这一行，棋盘不会突然变大 */
+  min-height: 5.4vh;
 }
 
 .bench-chip {
@@ -1856,9 +1833,11 @@ $text-sub: #8296b6;
   align-items: center;
   justify-content: center;
   width: 10.8%;
-  height: 4.6vh;
+  /* 高度由内容撑开：不同屏幕高度下都要装得下「名称 + 星级 + 出售」三行 */
+  height: auto;
+  min-height: 5.4vh;
   margin-right: 0.2%;
-  padding: 0 2px;
+  padding: 2px 2px 3px;
   box-sizing: border-box;
   border: 1px solid rgba(150, 185, 235, 0.20);
   border-radius: 6px;
@@ -1879,16 +1858,28 @@ $text-sub: #8296b6;
   color: #ffd27a;
 }
 
+/* 卡片内的出售按钮：贴在棋子下方，点它不会冒泡成「选中」 */
+.bench-chip-sell {
+  margin-top: 2px;
+  padding: 0 6px;
+  font-size: 9px;
+  line-height: 1.4;
+  color: #ffc9c9;
+  background: rgba(120, 32, 36, 0.85);
+  border: 1px solid rgba(255, 130, 130, 0.42);
+  border-radius: 3px;
+}
+
 .bench-chip.selected {
   border-color: #5b9dff;
   background: rgba(70, 120, 200, 0.22);
   box-shadow: 0 0 8px rgba(91, 157, 255, 0.55);
 }
 
-.bench-bar-empty {
-  padding: 4px;
-  font-size: 10px;
-  color: #5b6d8c;
+/* 空态占位卡：只占位、不可见、不可点 */
+.bench-chip-ghost {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* ---------------- 商店卡片：深色半透明卡面 ---------------- */

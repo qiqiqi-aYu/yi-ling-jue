@@ -14,7 +14,6 @@
       <view class="trait-levels">
         <text class="level">已激活 {{ trait.activeLevel === undefined ? '-' : trait.activeLevel }} 档</text>
         <text class="next">下一档 {{ trait.nextLevel === undefined ? '-' : trait.nextLevel }}</text>
-        <text class="need">还差 {{ trait.need === undefined ? '-' : trait.need }}</text>
       </view>
     </view>
 
@@ -81,8 +80,7 @@ function handleSelect(trait) {
 }
 
 .level,
-.next,
-.need {
+.next {
   font-size: 22rpx;
   color: #8a9099;
 }
