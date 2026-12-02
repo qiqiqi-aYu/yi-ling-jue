@@ -129,35 +129,97 @@
       <!-- ============ 区域 B：中间棋盘（居中，随商店显隐自适应） ============ -->
       <view class="center">
         <!--
-          对手棋盘占位：只做占位容器 + 边框 + 标签，不渲染棋子、不请求对手阵容。
-          本轮为纯静态占位，为后续「观战 / 多棋盘预览」预留版位。
+          统一 8×7 大棋盘：
+          上 4 行 = 对手区域（只读展示），下 4 行 = 我方区域（可放置）。
+          坐标映射：敌方 row 不变；我方 row + 4（后端仍按老 4×7 棋盘存坐标）。
         -->
-        <view class="rival-strip">
-          <view class="rival-board"><text class="rival-label">对手棋盘</text></view>
-          <view class="rival-board"><text class="rival-label">对手棋盘</text></view>
-          <view class="rival-board"><text class="rival-label">对手棋盘</text></view>
-          <view class="rival-board"><text class="rival-label">对手棋盘</text></view>
+        <view class="board-stage unified">
+          <view class="board-frame">
+            <text class="zone-tag zone-tag-enemy">对手区域</text>
+            <text class="zone-tag zone-tag-mine">我方区域</text>
+
+            <view class="board-grid-8">
+              <view
+                v-for="row in BOARD_ROWS_UI"
+                :key="'row-' + row"
+                class="board-row-8"
+                :class="row <= 4 ? 'row-enemy' : 'row-mine'"
+              >
+                <view
+                  v-for="col in BOARD_COLS_UI"
+                  :key="'cell-' + row + '-' + col"
+                  class="cell-8"
+                  :class="{
+                    'cell-enemy': row <= 4,
+                    'cell-placeable': row > 4,
+                    'cell-selected': selectedUnit && row > 4 && !cellUnit(row - 1, col - 1),
+                  }"
+                  @click="handleCellClick(row - 1, col - 1)"
+                >
+                  <view
+                    v-if="cellUnit(row - 1, col - 1)"
+                    class="unit-8"
+                    :class="{
+                      'unit-enemy': cellUnit(row - 1, col - 1).side === 'enemy',
+                      'unit-acting': isActing(cellUnit(row - 1, col - 1)),
+                      'unit-hit': isHit(cellUnit(row - 1, col - 1)),
+                    }"
+                    @click.stop="handleUnitClick(cellUnit(row - 1, col - 1))"
+                  >
+                    <text class="unit-8-name">{{ cellUnit(row - 1, col - 1).name }}</text>
+                    <text class="unit-8-star">★{{ cellUnit(row - 1, col - 1).star }}</text>
+                    <view
+                      v-if="hasHp(cellUnit(row - 1, col - 1))"
+                      class="hp-track"
+                    >
+                      <view
+                        class="hp-fill"
+                        :style="{ width: hpPercent(cellUnit(row - 1, col - 1)) }"
+                      />
+                    </view>
+                    <button
+                      v-if="cellUnit(row - 1, col - 1).side === 'mine'"
+                      class="sell-button-8"
+                      size="mini"
+                      @click.stop="handleSellHero(cellUnit(row - 1, col - 1))"
+                    >
+                      出售
+                    </button>
+                  </view>
+                </view>
+              </view>
+            </view>
+
+            <!-- 战斗帧浮字：伤害 / 闪避 / 治疗 / 击杀，位置跟随受击格 -->
+            <view v-if="fxFrame" class="fx-float" :class="'fx-' + fxFrame.type" :style="fxStyle">
+              {{ fxText }}
+            </view>
+          </view>
         </view>
 
-        <!-- 我方主棋盘：占据中间主位 -->
-        <view class="board-stage">
-          <board-view
-            class="board-host"
-            :board="store.board"
-            :bench="store.bench"
-            :rows="store.boardMeta.boardRows"
-            :cols="store.boardMeta.boardCols"
-            :selected-unit="selectedUnit"
-            @select="handleSelectUnit"
-            @place="handlePlaceHero"
-            @remove="handleRemoveHero"
-            @sell="handleSellHero"
-          />
+        <!-- 备战席：仍在棋盘下方，点击选中后放到下方 4 行 -->
+        <view class="bench-bar">
+          <text class="bench-bar-title">备战席</text>
+          <view class="bench-bar-list">
+            <view
+              v-for="unit in store.bench"
+              :key="unit.uid"
+              class="bench-chip"
+              :class="{ selected: selectedUnit && selectedUnit.uid === unit.uid }"
+              @click="handleSelectUnit(unit)"
+            >
+              <text class="bench-chip-name">{{ unit.name }}</text>
+              <text class="bench-chip-star">★{{ unit.star }}</text>
+            </view>
+            <view v-if="store.bench.length === 0" class="bench-bar-empty">
+              <text>备战席为空</text>
+            </view>
+          </view>
         </view>
 
         <view class="center-actions">
-          <button class="battle-button" size="mini" :loading="store.loading" @click="handleBattle">
-            发起战斗
+          <button class="battle-button" size="mini" :loading="store.loading || animating" @click="handleBattle">
+            {{ animating ? '战斗中…' : '发起战斗' }}
           </button>
         </view>
       </view>
@@ -242,7 +304,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useMatchStore } from '../../store/match.js';
 
 /**
@@ -261,6 +323,162 @@ const reportOpen = ref(false);
  * 因此这个布尔只控制「弹窗渲不渲染」，不影响任何尺寸与数值。
  */
 const shopOpen = ref(false);
+
+/* ---------------- 统一 8×7 棋盘 ---------------- */
+// 后端仍按老 4×7 棋盘存坐标：敌方 row 0~3 直接映射到上 4 行，我方 row 0~3 偏移 +4 落到下 4 行。
+const BOARD_ROWS_UI = 8;
+const BOARD_COLS_UI = 7;
+const MINE_ROW_OFFSET = 4;
+
+/** 本轮战斗的对手棋子（来自 battle.opponentBoard；镜像场为空数组） */
+const opponentBoard = ref([]);
+/** 战斗动画状态：animating 用于禁用按钮，fxFrame 控制当前帧浮字与高亮 */
+const animating = ref(false);
+const fxFrame = ref(null);
+/** uid → 当前血量（只用于画血条，不参与任何战斗数值） */
+const animHp = reactive({});
+let animTimers = [];
+
+/** 双方棋子合并到 8×7 坐标系；只做坐标映射与 side 标记 */
+const mergedUnits = computed(() => {
+  const valid = (row, col, maxRow) => Number.isInteger(row) && Number.isInteger(col)
+    && row >= 0 && row < maxRow && col >= 0 && col < BOARD_COLS_UI;
+
+  const mine = (store.board || [])
+    .map((unit) => {
+      const row = Number(unit.row);
+      const col = Number(unit.col);
+      if (!valid(row, col, MINE_ROW_OFFSET)) return null;
+      return { ...unit, row: row + MINE_ROW_OFFSET, col, side: 'mine' };
+    })
+    .filter(Boolean);
+
+  const enemy = (opponentBoard.value || [])
+    .map((unit) => {
+      const row = Number(unit.row);
+      const col = Number(unit.col);
+      if (!valid(row, col, MINE_ROW_OFFSET)) return null;
+      return { ...unit, row, col, side: 'enemy' };
+    })
+    .filter(Boolean);
+
+  return [...enemy, ...mine];
+});
+
+/** 战斗结果里带的双方开场血量（uid → maxHp），只用于血条刻度 */
+const maxHpByUid = computed(() => {
+  const report = store.battleReport || {};
+  const map = new Map();
+  [...(report.myBoard || []), ...(report.opponentBoard || [])].forEach((unit) => {
+    if (unit && unit.uid && unit.maxHp) map.set(String(unit.uid), Number(unit.maxHp));
+  });
+  return map;
+});
+
+function cellUnit(row, col) {
+  return mergedUnits.value.find((unit) => unit.row === Number(row) && unit.col === Number(col)) || null;
+}
+
+function maxHpOf(unit) {
+  if (!unit) return 0;
+  if (unit.maxHp) return Number(unit.maxHp);
+  return maxHpByUid.value.get(String(unit.uid)) || 0;
+}
+
+function hasHp(unit) {
+  return maxHpOf(unit) > 0;
+}
+
+function hpPercent(unit) {
+  const max = maxHpOf(unit);
+  if (max <= 0) return '100%';
+  const current = animHp[unit.uid];
+  if (current === undefined) return '100%';
+  return `${Math.max(0, Math.min(100, (Number(current) / max) * 100))}%`;
+}
+
+function isActing(unit) {
+  return Boolean(fxFrame.value && fxFrame.value.actor === unit.uid);
+}
+
+function isHit(unit) {
+  return Boolean(fxFrame.value && fxFrame.value.target === unit.uid
+    && ['attack', 'crit', 'skill'].includes(fxFrame.value.type));
+}
+
+const fxText = computed(() => {
+  const frame = fxFrame.value;
+  if (!frame) return '';
+  if (frame.type === 'dodge') return '闪避';
+  if (frame.type === 'kill') return '击杀';
+  if (frame.type === 'heal') return `+${Math.round(Number(frame.value) || 0)}`;
+  if (frame.type === 'revive') return '复生';
+  return `-${Math.round(Number(frame.value) || 0)}`;
+});
+
+/** 浮字定位到受击格中心（百分比，随棋盘缩放） */
+const fxStyle = computed(() => {
+  const frame = fxFrame.value;
+  if (!frame) return {};
+  const target = mergedUnits.value.find((unit) => unit.uid === frame.target);
+  if (!target) return { display: 'none' };
+  return {
+    left: `${((target.col + 0.5) / BOARD_COLS_UI) * 100}%`,
+    top: `${((target.row + 0.5) / BOARD_ROWS_UI) * 100}%`,
+  };
+});
+
+function clearAnimTimers() {
+  animTimers.forEach((timer) => clearTimeout(timer));
+  animTimers = [];
+}
+
+/**
+ * 按 timeline 简单回放：不重算伤害，只按后端给的帧时间显示受击格、浮字和血条。
+ * 总时长压缩到 6 秒以内，帧间隔按比例缩放，长时间战斗不会真的播 30 秒。
+ */
+function playTimeline(frames) {
+  clearAnimTimers();
+  fxFrame.value = null;
+  Object.keys(animHp).forEach((key) => delete animHp[key]);
+  const list = Array.isArray(frames) ? frames : [];
+  if (list.length === 0) return;
+
+  const lastT = Number(list[list.length - 1].t) || 0;
+  // 播放总时长控制在 2.5s ~ 6s：短战斗放慢、长战斗压缩，避免一闪而过或真播 30 秒
+  const targetMs = Math.min(6000, Math.max(2500, lastT * 800));
+  const scale = lastT > 0 ? targetMs / (lastT * 1000) : 1;
+  animating.value = true;
+
+  let prevT = 0;
+  list.forEach((frame) => {
+    const gap = Math.max(0, (Number(frame.t) - prevT) * scale * 1000);
+    prevT = Number(frame.t) || prevT;
+    animTimers.push(setTimeout(() => {
+      fxFrame.value = { ...frame };
+      if (frame.targetHp !== undefined) animHp[frame.target] = Number(frame.targetHp);
+    }, 250 + gap));
+  });
+
+  const total = 250 + lastT * scale * 1000 + 450;
+  animTimers.push(setTimeout(() => {
+    fxFrame.value = null;
+    animating.value = false;
+  }, total));
+}
+
+watch(() => store.matchId, () => {
+  // 换局时清掉上一局的对手棋子与动画，避免残影
+  opponentBoard.value = [];
+  clearAnimTimers();
+  fxFrame.value = null;
+  animating.value = false;
+  Object.keys(animHp).forEach((key) => delete animHp[key]);
+});
+
+onUnmounted(() => {
+  clearAnimTimers();
+});
 
 /**
  * 战报里「造成伤害」的帧类型。
@@ -440,10 +658,31 @@ async function handlePlaceHero(payload) {
   if (!payload || !payload.unit) return;
   try {
     await store.placeHero(payload.unit, payload.target);
+    selectedUnit.value = null;
     console.log('[battle] hero placed:', payload.unit.uid);
   } catch (err) {
     console.log('[battle] place failed:', store.error);
   }
+}
+
+/**
+ * 点击空格：只有下方 4 行（row >= 4）可放置，上 4 行是对手展示区。
+ * 选中棋子在备战席时，落点要换算回后端的老 4×7 坐标（row - 4）。
+ */
+function handleCellClick(row, col) {
+  if (row < MINE_ROW_OFFSET) return;              // 对手区域禁止放置
+  if (cellUnit(row, col)) return;                 // 有棋子的格交给 handleUnitClick
+  if (!selectedUnit.value) return;
+  handlePlaceHero({
+    unit: selectedUnit.value,
+    target: { location: 1, row: row - MINE_ROW_OFFSET, col },
+  });
+}
+
+/** 点击棋子：我方棋子沿用「点一下撤下」；对手棋子只读 */
+function handleUnitClick(unit) {
+  if (!unit || unit.side === 'enemy') return;
+  handleRemoveHero(unit);
 }
 
 /** 撤下：location=2 由后端决定备战席落位 */
@@ -467,8 +706,12 @@ async function handleSellHero(unit) {
 
 /** 发起战斗：只触发 Store 动作，战报由后端 timeline 提供 */
 async function handleBattle() {
+  if (animating.value) return;
   try {
     await store.fightRound(store.round);
+    const report = store.battleReport || {};
+    opponentBoard.value = Array.isArray(report.opponentBoard) ? report.opponentBoard : [];
+    playTimeline(report.timeline || store.timeline);
     console.log('[battle] round fought:', store.round);
   } catch (err) {
     console.log('[battle] fight failed:', store.error);
@@ -833,59 +1076,11 @@ $text-sub: #8296b6;
   width: 100%;
 }
 
-/*
- * 棋盘宿主节点：自定义组件 <board-view> 默认高度是 auto，
- * 组件内部的 height:100% 会失效，导致空格子被撑成一条细带。
- * 这里显式接管宿主高度，棋盘才能真正铺满中栏。
- */
-.board-host {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  height: 100%;
-}
-
 .center-actions {
   display: flex;
   justify-content: center;
   flex-shrink: 0;
   padding-top: 0.4vh;
-}
-
-/* ---------------- 对手棋盘占位条 ---------------- */
-/*
- * 本轮只做占位容器 + 边框 + 标签，不渲染棋子、不请求对手阵容数据。
- * 4 个占位框横排在中栏顶部，为后续「观战 / 多棋盘预览」预留版位；
- * 我方主棋盘仍占据下方绝大部分空间（board-stage flex:1）。
- */
-.rival-strip {
-  display: flex;
-  flex-direction: row;
-  flex-shrink: 0;
-  gap: 0.6vw;
-  margin-bottom: 0.8vh;
-}
-
-.rival-board {
-  flex: 1;
-  min-width: 0;
-  height: 8vh;
-  box-sizing: border-box;
-  border: 1px dashed rgba(120, 160, 220, 0.22);
-  border-radius: 8px;
-  background: rgba(13, 20, 34, 0.42);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rival-label {
-  font-size: 10px;
-  color: #4e617f;
-  letter-spacing: 0.5px;
 }
 
 /* ---------------- 区域 C：右侧 8 人对局列表（竖向） ---------------- */
@@ -1423,15 +1618,24 @@ $text-sub: #8296b6;
   color: #ffd27a;
 }
 
-/* ---------------- 棋盘：4×7 固定网格，铺满中栏，备战席贴底 ---------------- */
-.board-stage :deep(.board-view) {
+/* ---------------- 统一 8×7 大棋盘 ---------------- */
+.board-stage.unified {
   display: flex;
   flex-direction: column;
-  flex: 1;                                // 配合宿主节点撑满中栏可用区域
+  flex: 1;
   min-height: 0;
   width: 100%;
-  height: 100%;
-  padding: 0.6vh 0.5vw;
+}
+
+.board-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  /* 上下各留 14px 放「对手区域 / 我方区域」标签，避免标签压住棋子 */
+  padding: 14px 0.4vw;
   box-sizing: border-box;
   border-radius: 12px;
   background: rgba(11, 18, 30, 0.56);
@@ -1440,24 +1644,47 @@ $text-sub: #8296b6;
   overflow: hidden;
 }
 
-/* 网格：4 行等高，行高由容器决定，与是否有棋子无关 */
-.board-stage :deep(.board-grid) {
+/* 区域标签：贴在棋盘角上，不占格子 */
+.zone-tag {
+  position: absolute;
+  z-index: 3;
+  padding: 0 6px;
+  font-size: 9px;
+  line-height: 1.6;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.zone-tag-enemy {
+  top: 1px;
+  left: 8px;
+  color: #a9b6cc;
+  background: rgba(8, 14, 26, 0.72);
+  border: 1px solid rgba(190, 130, 145, 0.35);
+}
+.zone-tag-mine {
+  bottom: 1px;
+  right: 8px;
+  color: #ffd27a;
+  background: rgba(40, 30, 10, 0.55);
+  border: 1px solid rgba(217, 169, 74, 0.35);
+}
+
+.board-grid-8 {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
 
-.board-stage :deep(.board-row) {
+.board-row-8 {
   display: flex;
   flex-direction: row;
-  flex: 1 1 0;                            // 4 行严格等分，不被内容撑高/压扁
+  flex: 1 1 0;
   min-height: 0;
 }
 
-/* 每个格子是独立容器：细网格线 + 极淡底色，空格子也保留完整框架 */
-.board-stage :deep(.cell) {
-  flex: 1 1 0;                            // 7 列严格等分
+.cell-8 {
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1471,8 +1698,26 @@ $text-sub: #8296b6;
   overflow: hidden;
 }
 
-/* 棋子：深色卡面，垂直规整排布，去掉原来的白色悬浮块 */
-.board-stage :deep(.unit) {
+/* 上 4 行对手区：整体压暗 + 偏红边框，明示不可放置 */
+.row-enemy .cell-8 {
+  background: rgba(120, 60, 70, 0.10);
+  border-color: rgba(200, 150, 160, 0.18);
+}
+
+/* 中线：第 4 行下沿加亮，明确区分敌我半场 */
+.board-row-8:nth-child(4) .cell-8 {
+  border-bottom-color: rgba(255, 210, 122, 0.42);
+}
+.row-enemy .cell-8:hover { background: rgba(120, 60, 70, 0.10); }
+
+/* 可放置格：选中备战棋子时给一点提示 */
+.cell-placeable.cell-selected {
+  border-color: rgba(120, 180, 255, 0.55);
+  box-shadow: inset 0 0 8px rgba(80, 140, 230, 0.25);
+}
+
+/* 棋子卡面：我方蓝、敌方红，尺寸随格子缩放 */
+.unit-8 {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1485,74 +1730,134 @@ $text-sub: #8296b6;
   border-radius: 4px;
   border: 1px solid rgba(150, 195, 255, 0.34);
   background: linear-gradient(180deg, rgba(52, 80, 132, 0.95), rgba(30, 48, 82, 0.95));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: box-shadow 0.12s ease, transform 0.12s ease;
 }
 
-.board-stage :deep(.unit-name) {
+.unit-8.unit-enemy {
+  border-color: rgba(255, 170, 170, 0.38);
+  background: linear-gradient(180deg, rgba(110, 48, 58, 0.95), rgba(64, 26, 36, 0.95));
+}
+
+.unit-8-name {
   max-width: 100%;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.1;
   color: #eef4ff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.board-stage :deep(.unit-star) {
-  margin-top: 1px;
-  font-size: 9px;
-  line-height: 1.15;
+.unit-8-star {
+  font-size: 8px;
+  line-height: 1.1;
   color: #ffd27a;
 }
 
-/* 出售按钮：小号暗红胶囊，替代原先的白色方块 */
-.board-stage :deep(.sell-button) {
-  min-height: 0;
-  height: auto;
+.unit-8.unit-acting {
+  box-shadow: 0 0 0 1px #ffd27a, 0 0 10px rgba(255, 210, 122, 0.7);
+  transform: translateY(-1px);
+}
+
+.unit-8.unit-hit {
+  box-shadow: 0 0 0 1px #ff7b7b, 0 0 12px rgba(255, 90, 90, 0.85);
+}
+
+.hp-track {
+  width: 88%;
+  height: 3px;
   margin-top: 2px;
-  padding: 0 5px;
-  font-size: 9px;
-  line-height: 1.35;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.hp-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #6fe08a, #b8f06a);
+  transition: width 0.18s linear;
+}
+
+.unit-enemy .hp-fill {
+  background: linear-gradient(90deg, #ff8a8a, #ff5c5c);
+}
+
+.sell-button-8 {
+  margin-top: 1px;
+  padding: 0 4px;
+  font-size: 8px;
+  line-height: 1.3;
   color: #ffc9c9;
   background: rgba(120, 32, 36, 0.85);
   border: 1px solid rgba(255, 130, 130, 0.42);
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
-.board-stage :deep(.sell-button::after) {
+.sell-button-8::after {
   border: none;
 }
 
-/* 备战席：贴在棋盘容器内部下沿，与棋格之间用一条细线分隔 */
-.board-stage :deep(.bench) {
+/* 伤害 / 治疗浮字：从受击格向上飘 */
+.fx-float {
+  position: absolute;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #ffffff;
+  pointer-events: none;
+  animation: fx-rise 0.55s ease-out both;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.fx-attack,
+.fx-crit { background: rgba(200, 50, 50, 0.88); }
+.fx-skill { background: rgba(120, 80, 220, 0.9); }
+.fx-dodge { background: rgba(80, 110, 150, 0.9); }
+.fx-heal,
+.fx-revive { background: rgba(40, 150, 90, 0.9); }
+.fx-kill { background: rgba(160, 30, 30, 0.95); }
+
+@keyframes fx-rise {
+  from { opacity: 0; transform: translate(-50%, -30%) scale(0.85); }
+  30% { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -110%) scale(1); }
+}
+
+/* 备战席：棋盘下方一行，保留原有点选交互 */
+.bench-bar {
   flex-shrink: 0;
-  margin-top: 0.6vh;
-  padding-top: 0.5vh;
+  margin-top: 0.5vh;
+  padding-top: 0.4vh;
   border-top: 1px solid rgba(140, 185, 245, 0.14);
 }
 
-.board-stage :deep(.bench-title) {
+.bench-bar-title {
   display: block;
-  margin-bottom: 0.4vh;
+  margin-bottom: 0.3vh;
   font-size: 11px;
   color: #8ea3c4;
 }
 
-/* 9 个备战位排成一行（原来 20% 会被折成两行，挤占棋盘高度） */
-.board-stage :deep(.bench-list) {
+.bench-bar-list {
+  display: flex;
+  flex-direction: row;
   flex-wrap: nowrap;
 }
 
-.board-stage :deep(.bench-unit) {
+.bench-chip {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 10.8%;
-  min-height: 0;
-  height: 5vh;
-  margin: 0 0.2% 0 0;
+  height: 4.6vh;
+  margin-right: 0.2%;
   padding: 0 2px;
   box-sizing: border-box;
   border: 1px solid rgba(150, 185, 235, 0.20);
@@ -1560,23 +1865,27 @@ $text-sub: #8296b6;
   background: rgba(255, 255, 255, 0.04);
 }
 
-/* 备战席格子更矮，字号单独收一档，保证「名称 + 星级」两行不溢出 */
-.board-stage :deep(.bench-unit .unit-name) {
+.bench-chip-name {
+  max-width: 100%;
   font-size: 9px;
+  color: #eef4ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.board-stage :deep(.bench-unit .unit-star) {
+.bench-chip-star {
   font-size: 8px;
-  margin-top: 0;
+  color: #ffd27a;
 }
 
-.board-stage :deep(.bench-unit.selected) {
+.bench-chip.selected {
   border-color: #5b9dff;
   background: rgba(70, 120, 200, 0.22);
   box-shadow: 0 0 8px rgba(91, 157, 255, 0.55);
 }
 
-.board-stage :deep(.bench-empty) {
+.bench-bar-empty {
   padding: 4px;
   font-size: 10px;
   color: #5b6d8c;
