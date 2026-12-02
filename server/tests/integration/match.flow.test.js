@@ -206,6 +206,20 @@ describe('P0 完整对局流程', () => {
     expect(res.body.data.battle.mySide).toMatch(/^(A|B)$/);
     expect(res.body.data.battle.result).toBe(res.body.data.settlement.result);
 
+    // 双方棋盘用于前端统一 8×7 棋盘：都应是数组，且坐标仍在老 4×7 范围
+    expect(Array.isArray(res.body.data.battle.myBoard)).toBe(true);
+    expect(Array.isArray(res.body.data.battle.opponentBoard)).toBe(true);
+    if (!res.body.data.battle.mirror) {
+      for (const unit of res.body.data.battle.opponentBoard) {
+        expect(unit.row).toBeGreaterThanOrEqual(0);
+        expect(unit.row).toBeLessThan(4);
+        expect(unit.col).toBeGreaterThanOrEqual(0);
+        expect(unit.col).toBeLessThan(7);
+      }
+    } else {
+      expect(res.body.data.battle.opponentBoard).toHaveLength(0);
+    }
+
     expect(res.body.data.playerResults).toHaveLength(8);
     expect(res.body.data.settlement.incomeTotal).toBeGreaterThanOrEqual(5);
     expect(res.body.data.nextRound).toBe(2);

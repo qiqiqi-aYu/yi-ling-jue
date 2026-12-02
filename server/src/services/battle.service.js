@@ -188,6 +188,10 @@ function createBattleService(ctx) {
             match.seed,
             `battle-${no}-${a.player_index}-${mirror ? 'mirror' : b.player_index}`,
           ).seed;
+          // 战斗会原地扣减 hp，先记下开场血量，战报给前端画血条用
+          const maxHpByUid = new Map(
+            [...unitsA, ...unitsB].map((unit) => [String(unit.uid), unit.hp]),
+          );
           const fight = simulateBattle({
             teamA: unitsA,
             teamB: unitsB,
@@ -220,6 +224,9 @@ function createBattleService(ctx) {
               seed: battleSeed,
               durationSeconds: fight.durationSeconds,
               survivors: fight.survivors,
+              boardA: a.board || [],
+              boardB: a.board || [],
+              maxHp: Object.fromEntries(maxHpByUid),
               // 镜像侧 uid 去掉 #m 后缀再入战报：两侧本来就是同一批棋子，
               // 前端按 uid 聚合输出时才会把镜像侧的伤害也统计到对应英雄身上
               timeline: fight.timeline.map((frame) => (String(frame.actor || '').endsWith('#m')
@@ -260,6 +267,9 @@ function createBattleService(ctx) {
             seed: battleSeed,
             durationSeconds: fight.durationSeconds,
             survivors: fight.survivors,
+            boardA: a.board || [],
+            boardB: b.board || [],
+            maxHp: Object.fromEntries(maxHpByUid),
             timeline: fight.timeline,
             activeTraitsA: teamA.activeTraits,
             activeTraitsB: teamB.activeTraits,
@@ -388,6 +398,26 @@ function createBattleService(ctx) {
           return 'draw';
         };
 
+        // 双方棋盘：只回传站位与展示字段，供前端在统一 8×7 棋盘上渲染与播动画。
+        // 镜像场双方是同一套阵容、uid 重复，opponentBoard 留空由前端按「镜像」标记处理。
+        const maxHpMap = humanPair.maxHp || {};
+        const publicBoard = (board) => (board || []).map((unit) => ({
+          uid: unit.uid,
+          heroId: unit.heroId,
+          name: unit.name,
+          star: unit.star,
+          cost: unit.cost,
+          row: unit.row,
+          col: unit.col,
+          maxHp: maxHpMap[String(unit.uid)] || null,
+        }));
+        const myBoard = humanPaired
+          ? publicBoard(humanIsA ? humanPair.boardA : humanPair.boardB)
+          : [];
+        const opponentBoard = (!humanPaired || isMirror)
+          ? []
+          : publicBoard(humanIsA ? humanPair.boardB : humanPair.boardA);
+
         const roundResult = {
           roundNo: no,
           battle: {
@@ -405,6 +435,8 @@ function createBattleService(ctx) {
             durationSeconds: humanPair.durationSeconds || 0,
             survivors: humanPair.survivors || { A: 0, B: 0 },
             timeline: humanPair.timeline || [],
+            myBoard,
+            opponentBoard,
           },
           pairs: pairReports,
           settlement: settlements.find((item) => item.playerIndex === humanSeat.player_index) || settlements[0],
