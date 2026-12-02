@@ -55,12 +55,18 @@ function idempotency(req, res, next) {
 
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      if (body && body.code === ERROR_CODE.OK) {
-        dao
-          .saveIdempotency(requestId, scene, body, ttlSeconds)
-          .catch(() => {}); // 幂等落库失败不能影响主流程响应
-      }
-      return originalJson(body);
+      if (!body || body.code !== ERROR_CODE.OK) return originalJson(body);
+      /*
+       * 先把幂等记录写完再响应。
+       * 旧实现是「立即响应 + 后台落库」，客户端如果在 INSERT 完成前就重试
+       * （集成测试、网络重发都会出现），第二次查询查不到记录，会把同一个写操作执行两遍。
+       * 这里多等一次 INSERT（毫秒级），换来「重复请求必定命中」的强保证。
+       */
+      dao
+        .saveIdempotency(requestId, scene, body, ttlSeconds)
+        .catch(() => {}) // 幂等落库失败不能影响主流程响应
+        .then(() => originalJson(body));
+      return res;
     };
     next();
   })().catch(next);
