@@ -57,6 +57,7 @@ async function createServices(overrides = {}) {
     heroService,
     traitService,
     snapshotService,
+    shopService,
   });
   const matchService = createMatchService({
     ...ctx,

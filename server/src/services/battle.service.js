@@ -33,7 +33,7 @@ const { instanceId } = require('../utils/id');
  * @returns {Object} service
  */
 function createBattleService(ctx) {
-  const { dao, balance, aiService, heroService, traitService, snapshotService, makeRng } = ctx;
+  const { dao, balance, aiService, heroService, traitService, snapshotService, shopService, makeRng } = ctx;
   const economyConfig = balance.engine.economyConfig;
   const damageConfig = balance.engine.damageConfig;
   const statsConfig = balance.engine.statsConfig;
@@ -447,6 +447,32 @@ function createBattleService(ctx) {
           aiActions,
         };
 
+        /*
+         * ---------- 4.5 回合结束自动刷新商店（免费） ----------
+         * 规则设定：每打完一回合，真人的商店自动重发一次，不扣金币。
+         * 复用 shopService.refreshCore 的免费模式，锁定格仍然保留（与手动刷新同一套语义）。
+         * 只刷真人：AI 不读商店格（ai.service 直接按概率从卡池抽牌），刷了也不会被使用。
+         * 卡池抽空等异常只记日志，不能让商店问题把整回合结算打回滚。
+         */
+        let shopRefreshed = false;
+        if (!matchOver) {
+          const humanAfter = await dao.getPlayer(matchId, humanSeat.player_index, conn);
+          const humanAlive = humanAfter
+            && Number(humanAfter.hp) > 0
+            && !Number(humanAfter.eliminated);
+          if (humanAlive) {
+            try {
+              await shopService.refreshCore(match, humanAfter, conn, { free: true });
+              shopRefreshed = true;
+            } catch (err) {
+              console.warn(
+                `[battle] match=${matchId} round=${no} 自动刷新商店失败（忽略）：${err.message}`,
+              );
+            }
+          }
+        }
+        roundResult.shopRefreshed = shopRefreshed;
+
         await dao.insertRound(matchId, no, roundResult, settlements, conn);
 
         /* ---------- 5. 写存档 + 推进 ---------- */
@@ -472,6 +498,7 @@ function createBattleService(ctx) {
           settlement: roundResult.settlement,
           playerResults: settlements,
           activeTraits: roundResult.activeTraits,
+          shopRefreshed,
           snapshotId,
           nextRound: matchOver ? null : no + 1,
           matchOver,

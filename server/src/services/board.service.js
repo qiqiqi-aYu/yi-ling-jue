@@ -143,7 +143,26 @@ function createBoardService(ctx) {
         }
         layout.push({ instanceId: targetUid, location: 1, row: Number(target.row), col: Number(target.col) });
       } else {
-        layout.push({ instanceId: targetUid, location: 2, benchIndex: Number(target.benchIndex || 0) });
+        /*
+         * 下阵到备战席：不传 benchIndex 时自动找第一个空位。
+         * 旧实现默认 `Number(target.benchIndex || 0)` 恒取 0，只要备战席已有棋子，
+         * submit 就会报「备战席 0 被重复占用」——前端「点棋盘棋子撤回」正是这条路径。
+         */
+        const usedBench = new Set(
+          layout
+            .filter((item) => Number(item.location) === 2)
+            .map((item) => Number(item.benchIndex)),
+        );
+        const asked = Number(target.benchIndex);
+        const benchSize = balance.gameConfig.benchSize || 9;
+        let benchIndex = Number.isInteger(asked) && asked >= 0 && asked < benchSize && !usedBench.has(asked)
+          ? asked
+          : -1;
+        if (benchIndex < 0) {
+          benchIndex = 0;
+          while (usedBench.has(benchIndex)) benchIndex += 1;
+        }
+        layout.push({ instanceId: targetUid, location: 2, benchIndex });
       }
       return this.submit(matchId, playerIndex, layout, expectedVersion);
     },
