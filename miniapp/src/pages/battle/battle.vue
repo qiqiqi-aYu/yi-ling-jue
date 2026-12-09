@@ -159,9 +159,21 @@
                       'unit-enemy': cellUnit(row - 1, col - 1).side === 'enemy',
                       'unit-acting': isActing(cellUnit(row - 1, col - 1)),
                       'unit-hit': isHit(cellUnit(row - 1, col - 1)),
+                      'unit-syn-1': unitSynRank(cellUnit(row - 1, col - 1)) === 1,
+                      'unit-syn-2': unitSynRank(cellUnit(row - 1, col - 1)) === 2,
+                      'unit-syn-3': unitSynRank(cellUnit(row - 1, col - 1)) === 3,
                     }"
                     @click.stop="handleUnitClick(cellUnit(row - 1, col - 1))"
                   >
+                    <!-- 羁绊角标：数字是这枚棋子同时吃到的已激活羁绊数，配色随最高档位升级 -->
+                    <view
+                      v-if="unitSynRank(cellUnit(row - 1, col - 1)) > 0"
+                      class="unit-syn"
+                      :class="'syn-r' + unitSynRank(cellUnit(row - 1, col - 1))"
+                    >
+                      <text class="unit-syn-num">{{ unitSynCount(cellUnit(row - 1, col - 1)) }}</text>
+                    </view>
+
                     <text class="unit-8-name">{{ cellUnit(row - 1, col - 1).name }}</text>
                     <text class="unit-8-star">★{{ cellUnit(row - 1, col - 1).star }}</text>
                     <view
@@ -308,6 +320,7 @@
 <script setup>
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useMatchStore } from '../../store/match.js';
+import { traitRank } from '../../utils/trait.js';
 
 /**
  * 对局主页面（横屏改造版）。
@@ -366,6 +379,50 @@ const mergedUnits = computed(() => {
 
   return [...enemy, ...mine];
 });
+
+/* ---------------- 羁绊视觉反馈：棋盘棋子标识 ---------------- */
+/**
+ * heroId → { rank, count, names }，只统计已激活的羁绊。
+ *
+ * 后端 `traits[].heroIds` 给的是「该羁绊已上场的英雄 id 集合」，
+ * 按英雄 id 匹配即可覆盖同英雄的多个实例（合成前的两份 1 星也都能标）。
+ * rank 决定光晕颜色（与羁绊面板共用 utils/trait.js 的分级），
+ * count 是这枚棋子同时吃到的已激活羁绊数量，显示为角标数字。
+ */
+const synergyByHero = computed(() => {
+  const map = {};
+  for (const trait of store.traits || []) {
+    if (!trait || Number(trait.activeLevel) <= 0) continue;
+    const rank = traitRank(trait);
+    const heroIds = Array.isArray(trait.heroIds) ? trait.heroIds : [];
+    for (const heroId of heroIds) {
+      const key = String(heroId);
+      const item = map[key] || { rank: 0, count: 0, names: [] };
+      item.rank = Math.max(item.rank, rank);
+      item.count += 1;
+      item.names.push(trait.name);
+      map[key] = item;
+    }
+  }
+  return map;
+});
+
+/** 取某枚棋子吃到的羁绊信息；敌方棋子不参与（羁绊是玩家自己的阵容） */
+function unitSynergy(unit) {
+  if (!unit || unit.side !== 'mine') return null;
+  if (unit.heroId === undefined || unit.heroId === null) return null;
+  return synergyByHero.value[String(unit.heroId)] || null;
+}
+
+function unitSynRank(unit) {
+  const item = unitSynergy(unit);
+  return item ? item.rank : 0;
+}
+
+function unitSynCount(unit) {
+  const item = unitSynergy(unit);
+  return item ? item.count : 0;
+}
 
 /** 战斗结果里带的双方开场血量（uid → maxHp），只用于血条刻度 */
 const maxHpByUid = computed(() => {
@@ -1496,8 +1553,77 @@ $text-sub: #8296b6;
 }
 
 .panel-synergy :deep(.trait-row) {
-  padding: 6px 8px;
+  position: relative;
+  padding: 6px 8px 6px 14px;              // 左侧 14px 恒留给档位竖条，激活前后不跳版
+  border-radius: 5px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background 0.24s ease;
+}
+
+/* 档位竖条：只渲染在已激活的条目上 */
+.panel-synergy :deep(.trait-mark) {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+}
+
+/* ---------------- 已激活：档位越高，色越暖、光越强 ---------------- */
+
+.panel-synergy :deep(.trait-row.rank-1) {
+  background: linear-gradient(90deg, rgba(70, 130, 240, 0.16), rgba(70, 130, 240, 0));
+}
+
+.panel-synergy :deep(.trait-row.rank-2) {
+  background: linear-gradient(90deg, rgba(150, 90, 255, 0.18), rgba(150, 90, 255, 0));
+}
+
+.panel-synergy :deep(.trait-row.rank-3) {
+  background: linear-gradient(90deg, rgba(255, 190, 60, 0.20), rgba(255, 190, 60, 0));
+}
+
+.panel-synergy :deep(.trait-row.rank-1 .trait-mark) {
+  background: linear-gradient(180deg, #9ccbff, #3a7bd5);
+  box-shadow: 0 0 6px rgba(90, 150, 255, 0.75);
+}
+
+.panel-synergy :deep(.trait-row.rank-2 .trait-mark) {
+  background: linear-gradient(180deg, #d3aeff, #7b46d5);
+  box-shadow: 0 0 8px rgba(160, 100, 255, 0.85);
+  animation: trait-mark-pulse 2.6s ease-in-out infinite;
+}
+
+.panel-synergy :deep(.trait-row.rank-3 .trait-mark) {
+  background: linear-gradient(180deg, #ffe9a8, #d99a1f);
+  box-shadow: 0 0 10px rgba(255, 200, 80, 0.95);
+  animation: trait-mark-pulse 1.9s ease-in-out infinite;
+}
+
+@keyframes trait-mark-pulse {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+/* 名称与计数跟随档位提亮 */
+.panel-synergy :deep(.trait-row.rank-1 .name) { color: #d8e8ff; }
+.panel-synergy :deep(.trait-row.rank-2 .name) { color: #e8daff; }
+.panel-synergy :deep(.trait-row.rank-3 .name) { color: #ffeec2; }
+
+.panel-synergy :deep(.trait-row.rank-1 .count) { color: #8fc0ff; }
+.panel-synergy :deep(.trait-row.rank-2 .count) { color: #c5a3ff; }
+.panel-synergy :deep(.trait-row.rank-3 .count) { color: #ffd47a; }
+
+/* 激活瞬间的一次性强闪：靠 filter 提亮，不动背景渐变 */
+@keyframes trait-flash-strong {
+  0% { filter: brightness(2.1); }
+  55% { filter: brightness(1.25); }
+  100% { filter: brightness(1); }
+}
+
+.panel-synergy :deep(.trait-row.is-flash) {
+  animation: trait-flash-strong 0.55s ease-out 2;
 }
 
 .panel-synergy :deep(.trait-main) {
@@ -1710,6 +1836,7 @@ $text-sub: #8296b6;
 
 /* 棋子卡面：我方蓝、敌方红，尺寸随格子缩放 */
 .unit-8 {
+  position: relative;                     // 羁绊角标以卡片为定位基准
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1728,6 +1855,66 @@ $text-sub: #8296b6;
 .unit-8.unit-enemy {
   border-color: rgba(255, 170, 170, 0.38);
   background: linear-gradient(180deg, rgba(110, 48, 58, 0.95), rgba(64, 26, 36, 0.95));
+}
+
+/* ---------------- 羁绊生效标识（棋盘棋子） ---------------- */
+/* 光晕按 rank 递进：蓝 → 紫 → 金；战斗中 actor/hit 的规则写在下方，会正常接管 */
+.unit-8.unit-syn-1 {
+  border-color: rgba(130, 190, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(120, 180, 255, 0.55), 0 0 8px rgba(90, 150, 255, 0.45);
+}
+
+.unit-8.unit-syn-2 {
+  border-color: rgba(196, 150, 255, 0.90);
+  box-shadow: 0 0 0 1px rgba(180, 130, 255, 0.65), 0 0 11px rgba(160, 90, 255, 0.62);
+}
+
+.unit-8.unit-syn-3 {
+  border-color: rgba(255, 218, 140, 0.95);
+  box-shadow: 0 0 0 1px rgba(255, 210, 110, 0.75), 0 0 14px rgba(255, 195, 70, 0.75);
+  animation: unit-syn-breathe 2.2s ease-in-out infinite;
+}
+
+@keyframes unit-syn-breathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.16); }
+}
+
+/* 角标：右上角小圆点，数字是同时生效的羁绊数量 */
+.unit-syn {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.unit-syn-num {
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 1;
+  color: #0b1220;
+}
+
+.unit-syn.syn-r1 {
+  background: linear-gradient(180deg, #b7d8ff, #5591f2);
+  box-shadow: 0 0 5px rgba(90, 150, 255, 0.9);
+}
+
+.unit-syn.syn-r2 {
+  background: linear-gradient(180deg, #ddc0ff, #8f52f5);
+  box-shadow: 0 0 6px rgba(160, 90, 255, 0.95);
+}
+
+.unit-syn.syn-r3 {
+  background: linear-gradient(180deg, #fff0bb, #e6a520);
+  box-shadow: 0 0 8px rgba(255, 200, 80, 1);
 }
 
 .unit-8-name {
