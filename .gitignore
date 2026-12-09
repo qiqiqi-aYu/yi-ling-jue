@@ -20,3 +20,15 @@ Thumbs.db
 
 # 工作区内部记忆（非项目交付物，且可能含本机配置）
 .workbuddy/
+
+# 立绘工作目录：只保留工具脚本与预览页，生成的大图不入库
+# （小程序实际使用的 24 张已复制到 miniapp/src/static/heroes/）
+art-preview/heroes/
+art-preview/out/
+art-preview/shots/
+art-preview/preview-shot.png
+art-preview/竖版_*.png
+art-preview/hero-qingfeng-*.png
+
+# Vite 构建时生成的配置临时文件
+vite.config.js.timestamp-*
