@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>商店卡面预览 · 400×500</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 18px 20px;
+    background: radial-gradient(120% 90% at 50% 0%, #16203a 0%, #0b1220 60%, #070b14 100%);
+    color: #cfd8ea;
+    font: 12px/1.5 "Microsoft YaHei", system-ui, sans-serif;
+  }
+  h1 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #eaf1ff; }
+  .sub { margin: 0 0 16px; font-size: 11px; color: #7f90ad; }
+  .row { display: flex; align-items: flex-start; gap: 26px; }
+  .col { display: flex; flex-direction: column; gap: 8px; }
+  .cap { font-size: 11px; color: #8ea3c4; }
+  .cap b { color: #eaf1ff; font-weight: 600; }
+
+  .full { width: 300px; height: 375px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(150,190,255,.22); }
+  .full img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  /* ---------- 真实卡片（手机 844×390 下实测 88×110） ---------- */
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 88px;
+    height: 110px;
+    padding: 4px 4px 16px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,.10);
+    border-bottom-color: rgba(150,190,255,.26);
+    background: rgba(40,40,60,.75);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -10px 18px rgba(0,0,0,.35);
+    overflow: hidden;
+  }
+  .card .art { flex: 1 1 auto; min-height: 0; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.25); }
+  .card .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .top { display: flex; justify-content: space-between; align-items: center; margin-top: 3px; }
+  .card .name { font-size: 11px; font-weight: 600; color: #f2f6ff; white-space: nowrap; }
+  .card .cost { font-size: 9px; color: #ffd27a; white-space: nowrap; }
+  .card .meta { display: flex; justify-content: space-between; font-size: 10px; color: #b6c4dc; }
+  .card .trait {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 1px 4px 2px; font-size: 8px; color: #9fb4d6;
+    background: rgba(10,16,28,.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* 变体 B：图片铺满整卡 */
+  .card.cover { padding: 0; justify-content: flex-end; }
+  .card.cover .art { position: absolute; inset: 0; border-radius: 10px; }
+  .card.cover .shade {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 46%;
+    background: linear-gradient(to top, rgba(6,10,18,.94) 0%, rgba(6,10,18,.72) 45%, rgba(6,10,18,0) 100%);
+  }
+  .card.cover .top, .card.cover .meta { position: relative; padding: 0 4px; }
+  .card.cover .trait { position: relative; }
+
+  /* 大屏（1280 视口实测 135×276） */
+  .card.lg { width: 135px; height: 276px; padding: 6px 6px 20px; }
+  .card.lg .name { font-size: 13px; }
+  .card.lg .cost { font-size: 10px; }
+  .card.lg .meta { font-size: 11px; }
+  .card.lg .trait { font-size: 9px; padding-bottom: 3px; }
+
+  .tiny { width: 44px; height: 55px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(150,190,255,.22); }
+  .tiny img { width: 100%; height: 100%; object-fit: cover; display: block; }
+</style>
+</head>
+<body>
+  <h1>青锋剑客 · 商店卡面尺寸预览</h1>
+  <p class="sub">图源 1024×1280（4:5），裁掉右下角水印后缩放到 400×500；下方卡片为商店实测尺寸。</p>
+
+  <div class="row">
+    <div class="col">
+      <div class="cap"><b>400×500</b> 出图（显示 300×375）</div>
+      <div class="full"><img id="full" alt=""></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>手机卡 88×110</b> · 图占上部</div>
+      <div class="card">
+        <div class="art"><img id="a1" alt=""></div>
+        <div class="top"><span class="name">青锋剑客</span><span class="cost">费用1</span></div>
+        <div class="meta"><span>★1</span><span>余量 7</span></div>
+        <div class="trait">人族 · 剑修</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>手机卡 88×110</b> · 图铺满整卡</div>
+      <div class="card cover">
+        <div class="art"><img id="a2" alt=""></div>
+        <div class="shade"></div>
+        <div class="top"><span class="name">青锋剑客</span><span class="cost">费用1</span></div>
+        <div class="meta"><span>★1</span><span>余量 7</span></div>
+        <div class="trait">人族 · 剑修</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>大屏卡 135×276</b> · 图占上部</div>
+      <div class="card lg">
+        <div class="art"><img id="a3" alt=""></div>
+        <div class="top"><span class="name">青锋剑客</span><span class="cost">费用1</span></div>
+        <div class="meta"><span>★1</span><span>余量 7</span></div>
+        <div class="trait">人族 · 剑修</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">缩小到 <b>44×55</b>（约 1 倍屏）</div>
+      <div class="tiny"><img id="a4" alt=""></div>
+    </div>
+  </div>
+
+<script>
+  const SRC = './竖版_4_5_游戏卡面插画_单角色半身立绘_东方仙侠风格_角_2026-12-09T02-16-29.png';
+  const CROP = { x: 38, y: 0, w: 948, h: 1185 };   // 切掉右下角平台水印，并保持 4:5
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas');
+    cv.width = 400; cv.height = 500;
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, CROP.x, CROP.y, CROP.w, CROP.h, 0, 0, 400, 500);
+    const url = cv.toDataURL('image/png');
+    ['full', 'a1', 'a2', 'a3', 'a4'].forEach((id) => { document.getElementById(id).src = url; });
+    window.__cut = url;
+    window.__webp = cv.toDataURL('image/webp', 0.82);
+    document.body.dataset.ready = '1';
+  };
+  img.onerror = () => { document.body.dataset.error = '1'; };
+  img.src = encodeURI(SRC);
+</script>
+</body>
+</html>

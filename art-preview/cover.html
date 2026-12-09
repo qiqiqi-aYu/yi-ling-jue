@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>卡面预览</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px 18px;
+    background: radial-gradient(120% 90% at 50% 0%, #16203a 0%, #0b1220 60%, #070b14 100%);
+    color: #cfd8ea; font: 12px/1.5 "Microsoft YaHei", system-ui, sans-serif;
+  }
+  h1 { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: #eaf1ff; }
+  .sub { margin: 0 0 14px; font-size: 11px; color: #7f90ad; }
+  .row { display: flex; align-items: flex-start; gap: 24px; }
+  .col { display: flex; flex-direction: column; gap: 8px; }
+  .cap { font-size: 11px; color: #8ea3c4; }
+  .cap b { color: #eaf1ff; font-weight: 600; }
+
+  .full { width: 280px; height: 350px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(150,190,255,.22); }
+  .full img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .card {
+    position: relative; display: flex; flex-direction: column;
+    width: 88px; height: 110px; padding: 4px 4px 15px;
+    border-radius: 10px; border: 1px solid rgba(255,255,255,.10);
+    border-bottom-color: rgba(150,190,255,.26);
+    background: rgba(40,40,60,.75);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -10px 18px rgba(0,0,0,.35);
+    overflow: hidden;
+  }
+  .card .art { flex: 1 1 auto; min-height: 0; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.25); }
+  .card .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .top { display: flex; justify-content: space-between; align-items: center; margin-top: 3px; }
+  .card .name { font-size: 11px; font-weight: 600; color: #f2f6ff; white-space: nowrap; }
+  .card .cost { font-size: 9px; color: #ffd27a; white-space: nowrap; }
+  .card .meta { display: flex; justify-content: space-between; font-size: 10px; color: #b6c4dc; }
+  .card .trait {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 4px 2px;
+    font-size: 8px; color: #9fb4d6; background: rgba(10,16,28,.7);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .card.lg { width: 135px; height: 276px; padding: 6px 6px 20px; }
+  .card.lg .name { font-size: 13px; }
+  .card.lg .cost { font-size: 10px; }
+  .card.lg .meta { font-size: 11px; }
+  .card.lg .trait { font-size: 9px; padding-bottom: 3px; }
+
+  .tiny { width: 44px; height: 55px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(150,190,255,.22); }
+  .tiny img { width: 100%; height: 100%; object-fit: cover; display: block; }
+</style>
+</head>
+<body>
+  <h1 id="title">卡面预览</h1>
+  <p class="sub" id="sub"></p>
+  <div class="row">
+    <div class="col">
+      <div class="cap"><b>400×500</b> 出图</div>
+      <div class="full"><img id="full" alt=""></div>
+    </div>
+    <div class="col">
+      <div class="cap"><b>88×110</b> 手机卡</div>
+      <div class="card">
+        <div class="art"><img id="a1" alt=""></div>
+        <div class="top"><span class="name" id="n1"></span><span class="cost" id="c1"></span></div>
+        <div class="meta"><span>★1</span><span>余量 7</span></div>
+        <div class="trait" id="t1"></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="cap"><b>44×55</b> 极限</div>
+      <div class="tiny"><img id="a4" alt=""></div>
+    </div>
+    <div class="col">
+      <div class="cap"><b>135×276</b> 大屏卡</div>
+      <div class="card lg">
+        <div class="art"><img id="a3" alt=""></div>
+        <div class="top"><span class="name" id="n3"></span><span class="cost" id="c3"></span></div>
+        <div class="meta"><span>★1</span><span>余量 7</span></div>
+        <div class="trait" id="t3"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  const SRC = q.get('src') || '';
+  const NAME = q.get('name') || '英雄';
+  const COST = q.get('cost') || '1';
+  const TRAIT = q.get('trait') || '';
+
+  document.getElementById('title').textContent = NAME + ' · 卡面预览';
+  document.getElementById('sub').textContent = '费用 ' + COST + ' · ' + TRAIT + '（图源等比裁掉右下角平台水印后缩放到 400×500）';
+  document.getElementById('n1').textContent = NAME;
+  document.getElementById('n3').textContent = NAME;
+  document.getElementById('c1').textContent = '费用' + COST;
+  document.getElementById('c3').textContent = '费用' + COST;
+  document.getElementById('t1').textContent = TRAIT;
+  document.getElementById('t3').textContent = TRAIT;
+
+  const img = new Image();
+  img.onload = () => {
+    // 平台水印在右下角：裁掉底部 7.4%（并左右居中收窄），保持 4:5
+    const cw = Math.round(img.width * 0.926);
+    const ch = Math.round(img.height * 0.926);
+    const cx = Math.round((img.width - cw) / 2);
+    const cy = 0;
+
+    const cv = document.createElement('canvas');
+    cv.width = 400; cv.height = 500;
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, cx, cy, cw, ch, 0, 0, 400, 500);
+
+    const url = cv.toDataURL('image/png');
+    window.__cut = url;
+    window.__webp = cv.toDataURL('image/webp', 0.82);
+    ['full', 'a1', 'a3', 'a4'].forEach((id) => { document.getElementById(id).src = url; });
+    document.body.dataset.ready = '1';
+  };
+  img.onerror = () => { document.body.dataset.error = '1'; };
+  img.src = encodeURI(SRC);
+</script>
+</body>
+</html>

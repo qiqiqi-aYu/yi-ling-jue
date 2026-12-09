@@ -281,7 +281,7 @@
               v-for="(hero, index) in store.shop"
               :key="index"
               class="shop-slot"
-              :class="{ 'shop-slot-empty': !hero || !hero.heroId }"
+              :class="['tier-' + slotTier(hero), { 'shop-slot-empty': !hero || !hero.heroId }]"
             >
               <shop-card
                 class="shop-card-host"
@@ -619,6 +619,17 @@ async function handleRefreshShop() {
   } catch (err) {
     console.log('[battle] refresh failed:', store.error);
   }
+}
+
+/**
+ * 费用档位（1~5）仅用于卡片边框配色与光效强弱：
+ * 白 → 绿 → 蓝 → 紫 → 金，费用越高光晕越强。
+ * 空位或非法费用返回 0（不额外着色），不参与任何数值计算。
+ */
+function slotTier(hero) {
+  const cost = Number(hero && hero.cost);
+  if (!Number.isInteger(cost) || cost < 1) return 0;
+  return Math.min(cost, 5);
 }
 
 /** 购买棋子：slotNo 直接取后端返回的商店格编号，不在前端推导 */
@@ -1886,11 +1897,11 @@ $text-sub: #8296b6;
 .shop-slot :deep(.shop-card) {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;            // 加了立绘后从顶部排，图吃剩余空间
   flex: 1 1 auto;                         // 高度由格子剩余空间决定（下方留出羁绊文字带）
   height: auto;
   min-height: 0;
-  padding: 0.7vh 0.45vw 3.4vh;            // 底部内边距专门留给羁绊名称条
+  padding: 0.45vh 0.35vw 2.8vh;           // 底部内边距留给羁绊名称条
   box-sizing: border-box;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.10);
@@ -1902,11 +1913,91 @@ $text-sub: #8296b6;
     inset 0 -10px 18px rgba(0, 0, 0, 0.35);
 }
 
+/* ---------------- 费用档位：顶部色带 + 整圈边框 + 底色 + 光晕，四层同时递进 ---------------- */
+/*
+ * 只改边框颜色在小卡上几乎看不出差别（88px 宽时 1px 边只占 1%）。
+ * 所以每档同时给出四个信号：
+ *   1. 顶部 3px 纯色色带 —— 最远就能看清的稀有度条
+ *   2. 整圈边框的粗细与饱和度 —— 1px 淡色 → 2px 纯色
+ *   3. 卡片底色偏向该档色系 —— 不盯边框也能分出档次
+ *   4. 外发光半径与强度 —— 4/5 费有明显光晕外溢
+ */
+
+/*
+ * 1 费 · 白：细白边 + 2px 灰白色带，无外发光。
+ * 色带刻意压到 2px / 0.5 透明度 —— 纯白 3px 在暗底上会比绿蓝更抢眼，
+ * 反而让最低费用看起来最强，违背「费用越高越华丽」的直觉。
+ */
+.shop-slot.tier-1 :deep(.shop-card) {
+  border: 1px solid rgba(196, 206, 222, 0.52);
+  border-top: 2px solid rgba(206, 216, 232, 0.58);
+  background: rgba(40, 42, 58, 0.75);
+}
+
+/* 2 费 · 绿：绿边加粗到 1.5px + 绿底 + 弱绿光 */
+.shop-slot.tier-2 :deep(.shop-card) {
+  border: 2px solid rgba(54, 206, 108, 0.78);
+  border-top: 3px solid #3ed46b;
+  background: linear-gradient(180deg, rgba(24, 58, 38, 0.92), rgba(19, 40, 29, 0.92));
+  box-shadow:
+    inset 0 1px 0 rgba(160, 255, 190, 0.10),
+    inset 0 -10px 18px rgba(0, 0, 0, 0.35),
+    0 0 12px rgba(56, 205, 112, 0.42);
+}
+
+/* 3 费 · 蓝：蓝边 1.5px + 蓝底 + 内蓝光 + 明显外发光 */
+.shop-slot.tier-3 :deep(.shop-card) {
+  border: 2px solid rgba(58, 138, 255, 0.84);
+  border-top: 3px solid #4a9bff;
+  background: linear-gradient(180deg, rgba(20, 44, 86, 0.94), rgba(14, 30, 60, 0.94));
+  box-shadow:
+    inset 0 1px 0 rgba(150, 200, 255, 0.14),
+    inset 0 -10px 18px rgba(0, 0, 0, 0.35),
+    inset 0 0 14px rgba(60, 130, 255, 0.16),
+    0 0 16px rgba(50, 135, 255, 0.55);
+}
+
+/* 4 费 · 紫：紫边 2px + 紫底 + 内紫光 + 强外溢 */
+.shop-slot.tier-4 :deep(.shop-card) {
+  border: 2px solid rgba(172, 100, 255, 0.88);
+  border-top: 3px solid #c07bff;
+  background: linear-gradient(180deg, rgba(52, 26, 82, 0.94), rgba(36, 18, 58, 0.94));
+  box-shadow:
+    inset 0 1px 0 rgba(220, 180, 255, 0.16),
+    inset 0 -10px 18px rgba(0, 0, 0, 0.35),
+    inset 0 0 18px rgba(160, 90, 255, 0.22),
+    0 0 20px rgba(152, 72, 255, 0.56);
+}
+
+/* 5 费 · 金：金边 2px + 金底 + 双层呼吸光晕（唯一带动画） */
+.shop-slot.tier-5 :deep(.shop-card) {
+  border: 2px solid rgba(255, 200, 62, 0.95);
+  border-top: 3px solid #ffd24a;
+  background: linear-gradient(180deg, rgba(78, 56, 16, 0.95), rgba(48, 33, 9, 0.95));
+  animation: tier-gold-breathe 2.2s ease-in-out infinite;
+}
+
+@keyframes tier-gold-breathe {
+  0%, 100% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 235, 180, 0.18),
+      inset 0 -10px 18px rgba(0, 0, 0, 0.35),
+      inset 0 0 20px rgba(255, 200, 80, 0.22),
+      0 0 22px rgba(255, 190, 55, 0.72);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 200, 0.30),
+      inset 0 -10px 18px rgba(0, 0, 0, 0.35),
+      inset 0 0 28px rgba(255, 205, 90, 0.36),
+      0 0 36px rgba(255, 200, 70, 0.95);
+  }
+}
+
 .shop-slot :deep(.shop-card.selected) {
   border-color: rgba(120, 180, 255, 0.60);
   box-shadow:
-    0 0 10px rgba(90, 150, 255, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    0 0 10px rgba(90, 150, 255, 0.38),    inset 0 1px 0 rgba(255, 255, 255, 0.10);
 }
 
 /* 空位卡片：透明度 0.35，明显弱于有英雄的卡片 */
