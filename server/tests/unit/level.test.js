@@ -27,7 +27,7 @@ function makeLevelConfig(overrides = {}) {
   return {
     maxLevel: 9,
     expPerRound: 1,
-    buyExpGold: 5,
+    buyExpGold: 4,
     buyExpAmount: 4,
     byLevel,
     ...overrides,
@@ -121,11 +121,11 @@ describe('engine/level · canBuyExp', () => {
     });
   });
 
-  test('金币低于 5 时拒绝购买', () => {
-    const result = canBuyExp({ level: 3, gold: 4 }, config);
+  test('金币低于 4 时拒绝购买', () => {
+    const result = canBuyExp({ level: 3, gold: 3 }, config);
     expect(result.allowed).toBe(false);
     expect(result.reason).toBe(BUY_EXP_DENIED.GOLD_NOT_ENOUGH);
-    expect(result.message).toContain('5');
+    expect(result.message).toContain('4');
   });
 
   test('9 级时即使金币充足也拒绝，且优先返回满级原因', () => {
@@ -139,13 +139,13 @@ describe('engine/level · canBuyExp', () => {
 describe('engine/level · buyExpOnce', () => {
   const config = makeLevelConfig();
 
-  test('5 金换 4 经验：扣金、加经验、溢出自动升级', () => {
+  test('4 金换 4 经验：扣金、加经验、溢出自动升级', () => {
     const result = buyExpOnce({ level: 1, exp: 0, gold: 12 }, config);
     expect(result).toMatchObject({
       allowed: true,
-      goldCost: 5,
+      goldCost: 4,
       expGain: 4,
-      goldAfter: 7,
+      goldAfter: 8,
       level: 3,
       exp: 1,
       leveled: 2,
@@ -154,11 +154,11 @@ describe('engine/level · buyExpOnce', () => {
   });
 
   test('金币不足时不产生任何消耗', () => {
-    const result = buyExpOnce({ level: 2, exp: 0, gold: 4 }, config);
+    const result = buyExpOnce({ level: 2, exp: 0, gold: 3 }, config);
     expect(result.allowed).toBe(false);
     expect(result.reason).toBe(BUY_EXP_DENIED.GOLD_NOT_ENOUGH);
     expect(result.expGain).toBe(0);
-    expect(result.goldAfter).toBe(4);
+    expect(result.goldAfter).toBe(3);
   });
 
   test('9 级时不扣金币', () => {

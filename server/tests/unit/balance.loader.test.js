@@ -34,7 +34,7 @@ function gameConfigRows(overrides = {}) {
     streak_bonus_rules: '[{"minStreak":2,"bonus":1},{"minStreak":4,"bonus":2},{"minStreak":6,"bonus":3}]',
     sell_refund_rule: '{"1":1,"2":3,"3":9}',
     exp_per_round: '1',
-    buy_exp_gold: '5',
+    buy_exp_gold: '4',
     buy_exp_amount: '4',
     star_hp_multiplier: '1.80',
     star_attack_multiplier: '1.80',

@@ -196,7 +196,7 @@ INSERT INTO `game_config` (`config_key`, `config_value`, `group_name`, `remark`)
 ('streak_bonus_rules',      '[{"minStreak":2,"bonus":1},{"minStreak":4,"bonus":2},{"minStreak":6,"bonus":3}]', 'economy', '连胜/连败奖励分档，取满足的最大档且不叠加'),
 ('sell_refund_rule',        '{"1":1,"2":3,"3":9}', 'economy', '出售退款系数：星级 → 费用倍数'),
 ('exp_per_round',           '1',   'economy', '每回合结算自动获得的经验'),
-('buy_exp_gold',            '5',   'economy', '购买一次经验消耗的金币'),
+('buy_exp_gold',            '4',   'economy', '购买一次经验消耗的金币'),
 ('buy_exp_amount',          '4',   'economy', '购买一次获得的经验'),
 ('star_hp_multiplier',      '1.80', 'combat', '每升 1 星生命倍率'),
 ('star_attack_multiplier',  '1.80', 'combat', '每升 1 星攻击倍率'),

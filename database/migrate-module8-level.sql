@@ -27,7 +27,7 @@ REPLACE INTO `level_config` (`level`, `exp_to_next`, `max_board_slots`, `refresh
 -- ---------- 2. 经验相关全局参数 ----------
 INSERT INTO `game_config` (`config_key`, `config_value`, `group_name`, `remark`) VALUES
 ('exp_per_round',  '1', 'economy', '每回合结算自动获得的经验'),
-('buy_exp_gold',   '5', 'economy', '购买一次经验消耗的金币'),
+('buy_exp_gold',   '4', 'economy', '购买一次经验消耗的金币'),
 ('buy_exp_amount', '4', 'economy', '购买一次获得的经验')
 ON DUPLICATE KEY UPDATE
   `config_value` = VALUES(`config_value`),

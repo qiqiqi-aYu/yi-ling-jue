@@ -14,11 +14,6 @@
       <text class="cost">费用 {{ hero.cost === undefined ? '-' : hero.cost }}</text>
     </view>
 
-    <view class="body">
-      <text class="meta">星级 {{ hero.star === undefined ? '-' : hero.star }}</text>
-      <text class="meta">余量 {{ hero.remainingInPool === undefined ? '-' : hero.remainingInPool }}</text>
-    </view>
-
     <text v-if="locked" class="locked">已锁定</text>
   </view>
 </template>
@@ -107,6 +102,20 @@ function handleSelect() {
   display: block;
   width: 100%;
   height: 100%;
+  /*
+   * 立绘是 400×500 竖版，商店卡片在横屏底部 dock 里是「宽扁」形状，且卡片宽度
+   * 会随格子数/布局变宽（5 卡均分，单卡宽高比可达 2:1 以上）。
+   * 若用 cover，竖版图会按宽度横向铺满，只能显示更窄的一条竖带，头像露不全。
+   * 正解是「按容器高度缩放」：background-size: auto 130% 让图以高度为基准、宽度
+   * 按原始 4:5 比例自适应并适当放大，头像完整显示、画面饱满，左右留深色卡底。
+   * 顶部对齐（center top）保证头部不被下方裁掉（个别立绘发饰/冠顶会轻微贴顶，
+   * 属可接受的装饰裁切，脸/眼均完整）。
+   * UniApp 的 image mode=aspectFill 在 H5 端用内联 background-size:cover +
+   * background-position:center center 作画，故两个属性都要 !important 覆盖内联。
+   * 小程序端 image 由原生渲染、不吃这套 background 样式，无负面影响。
+   */
+  background-size: auto 130% !important;
+  background-position: center top !important;
 }
 
 .top {
@@ -125,17 +134,6 @@ function handleSelect() {
 .cost {
   font-size: 22rpx;
   color: #c58b12;
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-}
-
-.meta {
-  font-size: 22rpx;
-  color: #8a9099;
-  line-height: 1.6;
 }
 
 .locked {
